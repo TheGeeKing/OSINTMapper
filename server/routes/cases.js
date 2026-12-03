@@ -29,7 +29,7 @@ const ja = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : (s || [
 const sessionKeys = new Map();
 const SESSION_KEY_TTL_MS = 2 * 60 * 60 * 1000; // 2 h d'inactivité
 
-function getSessionKey(caseId, userId) {
+export function getSessionKey(caseId, userId) {
   const entry = sessionKeys.get(caseId)?.get(userId);
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {

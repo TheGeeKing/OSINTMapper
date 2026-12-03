@@ -13,7 +13,7 @@ import { config } from './config.js';
 
 import authRoutes from './routes/auth.js';
 import usersRoutes from './routes/users.js';
-import casesRoutes from './routes/cases.js';
+import casesRoutes, { getSessionKey } from './routes/cases.js';
 import pluginsRoutes from './routes/plugins.js';
 import { setupCustomWs } from './ws/custom.js';
 import { getRoomStats } from './ws/custom.js';
@@ -158,13 +158,14 @@ app.post('/api/save/:caseId', requireAuthMw, requireCaseAccess, requireCaseRole(
 
     const c = req.case;
 
-    // Cette route n'a pas accès aux clés de session : elle ne sait pas chiffrer.
-    // Répondre 200 ferait croire au client que tout est sauvegardé alors que rien
-    // ne l'est - on échoue explicitement pour que l'UI affiche l'erreur.
-    if (c.encrypted) {
-      return res.status(409).json({
-        error: 'Enquête chiffrée : sauvegarde impossible par cette route. Déverrouillez l\'enquête (POST /api/cases/:id/unlock) puis utilisez /api/cases/:id/save.',
-        code: 'ENCRYPTED_CASE',
+    // Enquête chiffrée : la clé vient du déverrouillage (POST /unlock), gardée en
+    // mémoire par utilisateur. Sans elle on échoue explicitement plutôt que
+    // d'écrire en clair ou de répondre 200 sans rien sauvegarder.
+    const password = c.encrypted ? getSessionKey(caseId, req.user.id) : null;
+    if (c.encrypted && !password) {
+      return res.status(403).json({
+        code: 'session_expired',
+        error: 'Session expirée. Déverrouillez à nouveau l\'enquête.',
       });
     }
 
@@ -180,7 +181,7 @@ app.post('/api/save/:caseId', requireAuthMw, requireCaseAccess, requireCaseRole(
       stickers: stickers || [],
       postits: postits || [],
       timeline: timeline || [],
-    }, { encrypted: false });
+    }, { encrypted: !!c.encrypted, password });
 
     const metaChanged = title !== c.title || description !== c.description;
     await prisma.case.update({
