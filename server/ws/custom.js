@@ -105,7 +105,10 @@ export function setupCustomWs(app) {
     let caseId = null;
     let user = null;
 
-    ws.on('message', async (raw) => {
+    // Le corps est un handler async : une exception non attrapée (champ de
+    // type inattendu, erreur Prisma) serait un `unhandledRejection` qui termine
+    // le process. On l'isole donc par message.
+    const onMessage = async (raw) => {
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
 
@@ -303,7 +306,7 @@ export function setupCustomWs(app) {
       }
 
       // ═══ CHAT ═══
-      if (msg.type === 'chat' && msg.text) {
+      if (msg.type === 'chat' && typeof msg.text === 'string' && msg.text.trim()) {
         // Fenêtre glissante par connexion : le chat n'était pas limité, et les
         // limiteurs Express ne couvrent pas les WebSockets.
         const now = Date.now();
@@ -333,6 +336,9 @@ export function setupCustomWs(app) {
         bc(room, { type: 'user:kicked', userId: msg.targetUserId });
         return;
       }
+    };
+    ws.on('message', (raw) => {
+      onMessage(raw).catch((e) => console.error('  [custom] message:', e.message));
     });
 
     ws.on('close', () => {
