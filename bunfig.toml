@@ -1,0 +1,4 @@
+[install]
+# Keep the classic flat node_modules layout: the Dockerfile copies it and
+# start.sh / docker-entrypoint.sh call node_modules/.bin/prisma directly.
+linker = "hoisted"
