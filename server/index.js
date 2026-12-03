@@ -10,6 +10,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { PrismaClient } from '@prisma/client';
 import { config } from './config.js';
+import './middleware/asyncErrors.js';
 
 import authRoutes from './routes/auth.js';
 import usersRoutes from './routes/users.js';
@@ -433,6 +434,7 @@ if (config.isProd) {
 
 app.use((err, req, res, next) => {
   console.error('Unhandled:', err.message);
+  if (res.headersSent) return next(err);
   res.status(500).json({ code: 'server_error', error: 'Internal server error' });
 });
 
