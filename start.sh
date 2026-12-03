@@ -30,9 +30,6 @@ case "${1:-}" in
 esac
 
 # ── Prérequis ───────────────────────────────────────────────────────────────
-command -v node >/dev/null || fail "Node.js introuvable. Installez Node 20 ou plus récent."
-MAJEURE=$(node -p "process.versions.node.split('.')[0]")
-[ "$MAJEURE" -ge 18 ] || fail "Node $(node -v) : version 18 minimum, 20 recommandée."
 command -v bun >/dev/null || fail "bun introuvable. Installez-le : https://bun.sh"
 
 # `bun install --frozen-lockfile` à la racine : le dépôt est un monorepo bun workspaces, avec UN
@@ -67,7 +64,7 @@ if [ "${1:-}" = "--dev" ]; then
 
   if [ ! -f server/.env ]; then
     info "Première fois : configuration de développement…"
-    SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
+    SECRET=$(bun -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
     # 0600 dès la création : le fichier porte un secret de session.
     (umask 077; cat > server/.env <<EOF
 # Configuration de DÉVELOPPEMENT, générée par ./start.sh --dev.
@@ -89,7 +86,7 @@ EOF
   # Le moteur Prisma n'est pas généré par `bun install` : aucun hook postinstall.
   if [ ! -d node_modules/.prisma/client ]; then
     info "Génération du client Prisma…"
-    (cd server && bunx prisma generate --schema prisma/schema.prisma >/dev/null)
+    (cd server && bunx --bun prisma generate --schema prisma/schema.prisma >/dev/null)
     ok "Client Prisma généré"
   fi
 
@@ -98,14 +95,14 @@ EOF
   # ligne dans _prisma_migrations, et tout `migrate deploy` ultérieur échoue,
   # les tables existant déjà.
   info "Application des migrations…"
-  (cd server && bunx prisma migrate deploy --schema prisma/schema.prisma >/dev/null)
+  (cd server && bunx --bun prisma migrate deploy --schema prisma/schema.prisma >/dev/null)
   ok "Base à jour"
 
   # Idempotent : le seed ne réécrit jamais un compte existant. Ses erreurs ne
   # sont PAS avalées - `dev-setup.sh` annonçait « compte admin prêt » quoi qu'il
   # arrive, y compris quand la création avait échoué.
   info "Compte administrateur…"
-  (cd server && node prisma/seed.js)
+  (cd server && bun prisma/seed.js)
 
   echo ""
   ok "Interface ${CYAN}http://localhost:5173${NC} · API ${CYAN}http://localhost:4444${NC}"
@@ -123,7 +120,7 @@ if [ ! -f server/.installed ] && ! grep -qE '^JWT_SECRET=.{32,}' server/.env 2>/
   ouvrir_navigateur "http://127.0.0.1:${SETUP_PORT}/" 2 >/dev/null 2>&1 || true
   # L'installateur imprime l'URL complète, jeton compris : c'est elle qui fait
   # foi. L'ouverture automatique ci-dessus tombe sur un refus poli sans jeton.
-  SETUP_PORT="$SETUP_PORT" node server/setup/index.js
+  SETUP_PORT="$SETUP_PORT" bun server/setup/index.js
   [ -f server/.installed ] || fail "Installation interrompue."
   echo ""
   ok "Installation enregistrée."
@@ -147,4 +144,4 @@ echo ""
 ouvrir_navigateur "http://127.0.0.1:${PORT}/" 2
 
 cd server
-exec node --env-file=.env index.js
+exec bun --env-file=.env index.js

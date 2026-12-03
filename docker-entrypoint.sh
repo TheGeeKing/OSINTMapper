@@ -18,9 +18,9 @@ if [ ! -d prisma/migrations ]; then
 fi
 
 echo "  → Application des migrations…"
-/app/node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma
+bunx --bun prisma migrate deploy --schema prisma/schema.prisma
 
 echo "  → Vérification du compte administrateur…"
-node prisma/seed.js
+bun prisma/seed.js
 
 exec "$@"
