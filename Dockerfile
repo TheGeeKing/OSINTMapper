@@ -5,42 +5,42 @@
 # Yjs séparé à lancer, et la base est SQLite : un conteneur suffit.
 #
 # La version précédente de ce fichier ne construisait pas :
-#   - `npm ci` était lancé DANS client/ et server/, qui n'ont pas de lockfile
-#     (monorepo npm workspaces, lockfile unique à la racine) ;
+#   - l'installation était lancée DANS client/ et server/, qui n'ont pas de lockfile
+#     (monorepo à workspaces, lockfile unique `bun.lock` à la racine) ;
 #   - elle copiait des dossiers `plugins/` et `shared/` qui n'existent plus.
 
 # ═══ 1. Build du client ═══════════════════════════════════════════════════
-FROM node:20-alpine AS builder
+FROM oven/bun:1.4.2-alpine AS builder
 WORKDIR /app
 
 # Manifestes d'abord : cette couche n'est réinvalidée qu'au changement des
 # dépendances, pas à chaque modification de source.
-COPY package.json package-lock.json ./
+COPY package.json bun.lock bunfig.toml ./
 COPY client/package.json ./client/
 COPY server/package.json ./server/
-RUN npm ci
+RUN bun install --frozen-lockfile
 
 COPY client/ ./client/
-RUN npm run build -w client
+RUN bun run --cwd client build
 
 # ═══ 2. Dépendances de production ═════════════════════════════════════════
 # Installées à part pour que l'image finale ne porte ni vite, ni vitest, ni les
 # dépendances de build du client (~200 Mo).
-FROM node:20-alpine AS prod-deps
+FROM oven/bun:1.4.2-alpine AS prod-deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json bun.lock bunfig.toml ./
 COPY client/package.json ./client/
 COPY server/package.json ./server/
-# `-w server` : seul le workspace serveur tourne à l'exécution. Les dépendances
+# `--filter osintmapper-server` : seul le workspace serveur tourne à l'exécution. Les dépendances
 # du client (react, leaflet, vis-timeline…) sont déjà figées dans le bundle.
 #
-# `--omit=optional` écarte y-leveldb/leveldown, dépendances OPTIONNELLES de
+# `--omit optional` écarte y-leveldb/leveldown, dépendances OPTIONNELLES de
 # y-websocket. leveldown n'a pas de binaire précompilé pour musl : il tenterait
 # une compilation native (python3, make, g++ - absents de l'image) à chaque
 # build. Le serveur libère le doc Yjs quand la salle se vide, pour que le
 # fichier JSON reste la source de vérité ; cette persistance n'est pas activée
 # et son `require` est conditionnel (y-websocket/bin/utils.cjs).
-RUN npm ci --omit=dev --omit=optional -w server --include-workspace-root
+RUN bun install --frozen-lockfile --production --omit optional --filter osintmapper-server
 
 # ═══ 3. Image finale ══════════════════════════════════════════════════════
 FROM node:20-alpine
