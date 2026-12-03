@@ -53,7 +53,7 @@ Quatre méthodes au choix.
 
 ### Méthode 1 - `./start.sh` (recommandé sur une machine)
 
-**Prérequis :** Node.js 20+
+**Prérequis :** Node.js 20+ et [bun](https://bun.sh)
 
 ```bash
 git clone https://github.com/Geistnigma/OSINTMapper.git
@@ -122,7 +122,7 @@ En rootless, si les journaux montrent un `EACCES` sur `server/data`, ajouter `:U
 
 ### Méthode 4 - Développement
 
-**Prérequis :** Node.js 20+
+**Prérequis :** Node.js 20+ et [bun](https://bun.sh)
 
 ```bash
 git clone https://github.com/Geistnigma/OSINTMapper.git
@@ -137,10 +137,10 @@ cd OSINTMapper
 Pour tout faire à la main :
 
 ```bash
-npm install
+bun install
 cp .env.example server/.env      # puis renseigner JWT_SECRET
-cd server && npx prisma generate && npx prisma migrate deploy && npx prisma db seed && cd ..
-npm run dev                      # API (4444, --watch) + client Vite (5173)
+cd server && bunx prisma generate && bunx prisma migrate deploy && bunx prisma db seed && cd ..
+bun run dev                      # API (4444, --watch) + client Vite (5173)
 ```
 
 **Il n'y a aucun process Yjs à lancer.** La synchronisation est servie par l'API sur `/yjs`, authentifiée. Elle a tourné par le passé sur un port séparé **sans aucune authentification** : ne pas réintroduire de `npx y-websocket`.

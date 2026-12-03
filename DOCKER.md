@@ -130,9 +130,9 @@ instantané d'enquête est un filet à l'échelle d'une enquête, pas d'une inst
 
 Points sur lesquels le `Dockerfile` précédent échouait, à ne pas réintroduire :
 
-- **`npm ci` se lance à la racine**, jamais dans `client/` ou `server/`. C'est un
-  monorepo npm workspaces : le lockfile est unique et vit à la racine, les
-  workspaces n'en ont pas. `npm ci` lancé depuis un workspace s'arrête aussitôt.
+- **`bun install --frozen-lockfile` se lance à la racine**, jamais dans `client/` ou `server/`. C'est un
+  monorepo bun workspaces : le lockfile est unique et vit à la racine, les
+  workspaces n'en ont pas. l'installation lancée depuis un workspace ne trouve pas le lockfile.
 - **Ne pas copier `plugins/` ni `shared/`** : ces dossiers n'existent plus. Les
   plugins natifs sont compilés dans le bundle client ; ceux déposés à
   l'exécution vivent dans le volume `data`.
@@ -173,7 +173,7 @@ Docker :
 ```bash
 ./start.sh --dev        # amorce ce qui manque, puis lance tout
 # ou, une fois amorcé :
-npm run dev             # serveur (4444, --watch) + client Vite (5173)
+bun run dev             # serveur (4444, --watch) + client Vite (5173)
 ```
 
 Ce mode écrit une configuration de développement et amorce une base : il refuse

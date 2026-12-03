@@ -20,7 +20,7 @@ exposée directement** : voir [Reverse-proxy TLS](#reverse-proxy-tls).
 
 ### Prérequis
 
-Node.js 20 ou plus récent, et `git`. Rien d'autre : la base est SQLite, la
+Node.js 20 ou plus récent, [bun](https://bun.sh) et `git`. Rien d'autre : la base est SQLite, la
 synchronisation temps réel est servie par l'API elle-même.
 
 ### Installation
@@ -116,7 +116,7 @@ journalctl -u osintmapper -f
 ```
 
 Le client compilé doit exister avant le premier démarrage du service - c'est
-`./start.sh` qui s'en charge, ou `npm run build`.
+`./start.sh` qui s'en charge, ou `bun run build`.
 
 ---
 
@@ -303,9 +303,9 @@ d'**une enquête**, pas d'une instance. Ils ne remplacent pas une sauvegarde.
 ```bash
 sudo systemctl stop osintmapper
 cd /opt/osintmapper && git pull
-npm ci
-cd server && npx prisma migrate deploy && cd ..
-npm run build
+bun install --frozen-lockfile
+cd server && bunx prisma migrate deploy && cd ..
+bun run build
 sudo chown -R osintmapper: /var/lib/osintmapper   # les fichiers neufs sont à root
 sudo systemctl start osintmapper
 ```

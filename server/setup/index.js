@@ -100,7 +100,7 @@ ${origine ? `\n# Origine publique, pour la CSP du WebSocket.\nPUBLIC_ORIGIN=${or
 function appliquerMigrations(cheminBase) {
   const prisma = path.join(RACINE, 'node_modules', '.bin', 'prisma');
   if (!fs.existsSync(prisma)) {
-    return { ok: false, sortie: 'prisma introuvable dans node_modules — lancer `npm install` d\'abord.' };
+    return { ok: false, sortie: 'prisma introuvable dans node_modules — lancer `bun install` d\'abord.' };
   }
   const r = spawnSync(prisma, ['migrate', 'deploy', '--schema', SCHEMA], {
     cwd: DOSSIER_SERVEUR,

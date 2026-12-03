@@ -4,7 +4,7 @@ Merci de l'intérêt. Le projet est en alpha et se met à jour au fil de l'eau.
 
 ## Amorcer un environnement
 
-Node.js 20 ou plus récent, et `git`. Rien d'autre : la base est SQLite et la
+Node.js 20 ou plus récent, [bun](https://bun.sh) et `git`. Rien d'autre : la base est SQLite et la
 synchronisation temps réel est servie par l'API.
 
 ```bash
@@ -14,7 +14,7 @@ cd OSINTMapper
 ```
 
 `--dev` crée ce qui manque (`.env` de développement, migrations, compte de
-seed), puis lance l'API sur 4444 et Vite sur 5173. Ensuite, `npm run dev`
+seed), puis lance l'API sur 4444 et Vite sur 5173. Ensuite, `bun run dev`
 suffit.
 
 > **Piège.** Rien ne charge `server/.env` explicitement : c'est Prisma qui le lit
@@ -29,10 +29,10 @@ suffit.
 ## Tests
 
 ```bash
-npm test        # 256 tests, 24 fichiers
+bun run test      # 256 tests, 24 fichiers
 ```
 
-> Le script est `cd client && vitest run`. Lancer `npx vitest` **depuis la
+> Le script est `cd client && vitest run`. Lancer `bunx vitest` **depuis la
 > racine** ne trouve pas `client/vite.config.js`, donc pas le plugin React :
 > tout fichier important un `.jsx` échoue sur « React is not defined ». Ce n'est
 > pas une régression.
@@ -64,7 +64,7 @@ Chacune a une raison, souvent une panne :
 - **Ce qui touche plusieurs éléments passe par `collab.batch()`** — une
   transaction, donc un seul pas d'annulation. Sinon, annuler un import demande
   autant de Ctrl+Z qu'il y avait d'éléments.
-- **Aucune dépendance chargée depuis un CDN.** Tout passe par npm ; `import()`
+- **Aucune dépendance chargée depuis un CDN.** Tout passe par bun ; `import()`
   dynamique si le chargement différé compte. Un CDN sans SRI, dans une
   application d'enquête, c'est de l'exécution arbitraire — et cela signale
   l'usage de l'outil à un tiers.
@@ -107,7 +107,7 @@ que le commit fait ; le corps dit **pourquoi**, et c'est la partie qui compte.
 Exemple de pull request :
 
 - fait une chose ;
-- passe `npm test` ;
+- passe `bun run test` ;
 - décrit le symptôme observé, pas seulement le correctif ;
 - ne réintroduit aucune des règles ci-dessus.
 
