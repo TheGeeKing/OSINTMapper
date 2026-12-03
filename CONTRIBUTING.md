@@ -4,7 +4,7 @@ Merci de l'intérêt. Le projet est en alpha et se met à jour au fil de l'eau.
 
 ## Amorcer un environnement
 
-Node.js 20 ou plus récent, [bun](https://bun.sh) et `git`. Rien d'autre : la base est SQLite et la
+[bun](https://bun.sh) 1.4 ou plus récent, et `git`. Rien d'autre : la base est SQLite et la
 synchronisation temps réel est servie par l'API.
 
 ```bash

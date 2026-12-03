@@ -20,7 +20,7 @@ exposée directement** : voir [Reverse-proxy TLS](#reverse-proxy-tls).
 
 ### Prérequis
 
-Node.js 20 ou plus récent, [bun](https://bun.sh) et `git`. Rien d'autre : la base est SQLite, la
+[bun](https://bun.sh) 1.4 ou plus récent, et `git`. Rien d'autre : la base est SQLite, la
 synchronisation temps réel est servie par l'API elle-même.
 
 ### Installation
@@ -76,7 +76,7 @@ sudo chmod 640 /opt/osintmapper/server/.env
 ```
 
 Le code appartient à `root` et le service ne peut que le lire : quelqu'un qui
-obtiendrait l'exécution dans Node ne peut pas se rendre persistant en
+obtiendrait l'exécution dans bun ne peut pas se rendre persistant en
 réécrivant `index.js` ou un bundle du client.
 
 `/etc/systemd/system/osintmapper.service` :
@@ -185,10 +185,10 @@ server {
     # et tout envoi d'image un peu lourde échoue en 413.
     client_max_body_size 15m;
 
-    # Bornes posées EN AMONT du process Node. Express parse la chaîne de requête
+    # Bornes posées EN AMONT du process bun. Express parse la chaîne de requête
     # tout en haut de sa pile de routage : avant le limiteur applicatif (600
     # req/min) et avant toute authentification. Ce plafond-là n'intervient donc
-    # qu'une fois le parsing payé. `limit_req` agit avant que Node ne lise quoi
+    # qu'une fois le parsing payé. `limit_req` agit avant que bun ne lise quoi
     # que ce soit, et `large_client_header_buffers` borne la taille de ce qu'il
     # y aura à parser. C'est la mitigation des avis DoS de `qs`, qu'Express 4
     # épingle et que seule la migration vers Express 5 corrigera à la source.

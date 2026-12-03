@@ -8,7 +8,7 @@
 
 ![Version](https://img.shields.io/badge/version-0.1-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
+![Bun](https://img.shields.io/badge/bun-%3E%3D1.4-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED)
 
 ---
@@ -53,7 +53,7 @@ Quatre méthodes au choix.
 
 ### Méthode 1 - `./start.sh` (recommandé sur une machine)
 
-**Prérequis :** Node.js 20+ et [bun](https://bun.sh)
+**Prérequis :** [bun](https://bun.sh) 1.4+
 
 ```bash
 git clone https://github.com/Geistnigma/OSINTMapper.git
@@ -122,7 +122,7 @@ En rootless, si les journaux montrent un `EACCES` sur `server/data`, ajouter `:U
 
 ### Méthode 4 - Développement
 
-**Prérequis :** Node.js 20+ et [bun](https://bun.sh)
+**Prérequis :** [bun](https://bun.sh) 1.4+
 
 ```bash
 git clone https://github.com/Geistnigma/OSINTMapper.git
@@ -198,7 +198,7 @@ La cotation d'une entité suit le **couple OTAN** : fiabilité de la source (A-F
 | Couche | Technologies |
 |--------|-------------|
 | **Frontend** | React 18, Vite, canvas SVG custom (aucune lib de graphe), Zustand |
-| **Backend** | Node.js 20, Express, Prisma, SQLite |
+| **Backend** | Bun, Express, Prisma, SQLite |
 | **Collaboration** | Yjs, y-websocket (servi par l'API), WebSocket custom |
 | **Export** | jsPDF, html2canvas |
 | **Conteneur** | Docker / Podman |
