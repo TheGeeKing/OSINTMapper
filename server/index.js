@@ -432,6 +432,12 @@ if (config.isProd) {
   });
 }
 
+// Filet de dernier recours : une promesse rejetée hors d'une route (socket, tâche
+// de fond) ne doit pas couper le service pour tous. On journalise la cause.
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason instanceof Error ? reason.stack : reason);
+});
+
 app.use((err, req, res, next) => {
   console.error('Unhandled:', err.message);
   if (res.headersSent) return next(err);
