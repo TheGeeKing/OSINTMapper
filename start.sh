@@ -33,15 +33,15 @@ esac
 command -v node >/dev/null || fail "Node.js introuvable. Installez Node 20 ou plus récent."
 MAJEURE=$(node -p "process.versions.node.split('.')[0]")
 [ "$MAJEURE" -ge 18 ] || fail "Node $(node -v) : version 18 minimum, 20 recommandée."
-command -v npm >/dev/null || fail "npm introuvable."
+command -v bun >/dev/null || fail "bun introuvable. Installez-le : https://bun.sh"
 
-# `npm ci` à la racine : le dépôt est un monorepo npm workspaces, avec UN
+# `bun install --frozen-lockfile` à la racine : le dépôt est un monorepo bun workspaces, avec UN
 # lockfile. Installer dans server/ puis client/ séparément crée des
 # node_modules imbriqués et désynchronise le lockfile - ce qui casse le build
 # Docker, sans jamais gêner le développement local.
 if [ ! -d node_modules ]; then
   info "Installation des dépendances (première fois, quelques minutes)…"
-  npm ci
+  bun install --frozen-lockfile
   ok "Dépendances installées"
 fi
 
@@ -86,10 +86,10 @@ EOF
 
   mkdir -p server/data/cases server/data/uploads server/data/snapshots server/data/plugins server/data/yjs
 
-  # Le moteur Prisma n'est pas généré par `npm ci` : aucun hook postinstall.
+  # Le moteur Prisma n'est pas généré par `bun install` : aucun hook postinstall.
   if [ ! -d node_modules/.prisma/client ]; then
     info "Génération du client Prisma…"
-    (cd server && npx prisma generate --schema prisma/schema.prisma >/dev/null)
+    (cd server && bunx prisma generate --schema prisma/schema.prisma >/dev/null)
     ok "Client Prisma généré"
   fi
 
@@ -98,7 +98,7 @@ EOF
   # ligne dans _prisma_migrations, et tout `migrate deploy` ultérieur échoue,
   # les tables existant déjà.
   info "Application des migrations…"
-  (cd server && npx prisma migrate deploy --schema prisma/schema.prisma >/dev/null)
+  (cd server && bunx prisma migrate deploy --schema prisma/schema.prisma >/dev/null)
   ok "Base à jour"
 
   # Idempotent : le seed ne réécrit jamais un compte existant. Ses erreurs ne
@@ -110,7 +110,7 @@ EOF
   echo ""
   ok "Interface ${CYAN}http://localhost:5173${NC} · API ${CYAN}http://localhost:4444${NC}"
   echo ""
-  npm run dev
+  bun run dev
   exit 0
 fi
 
@@ -136,7 +136,7 @@ PORT="${PORT:-4444}"
 # En production, l'API sert le client compilé : il faut donc qu'il existe.
 if [ ! -f client/dist/index.html ]; then
   info "Compilation du client…"
-  npm run build >/dev/null
+  bun run build >/dev/null
   ok "Client compilé"
 fi
 
