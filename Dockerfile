@@ -43,7 +43,7 @@ COPY server/package.json ./server/
 RUN bun install --frozen-lockfile --production --omit optional --filter osintmapper-server
 
 # ═══ 3. Image finale ══════════════════════════════════════════════════════
-FROM node:20-alpine
+FROM oven/bun:1.4.2-alpine
 WORKDIR /app
 
 # openssl : les moteurs Prisma y sont liés, l'image alpine ne le fournit pas.
@@ -51,7 +51,7 @@ WORKDIR /app
 #           PID 1 ignore les signaux dont la disposition est celle par défaut.
 #           Sans lui, `docker stop` attend dix secondes puis tue le process au
 #           milieu d'une écriture. Avec tini en PID 1, le SIGTERM est relayé et
-#           node s'arrête aussitôt.
+#           bun s'arrête aussitôt.
 RUN apk add --no-cache openssl tini
 
 ENV NODE_ENV=production
@@ -63,7 +63,7 @@ COPY docker-entrypoint.sh ./
 
 # Génération DANS l'image : le moteur Prisma dépend de la plateforme (musl ici).
 # Le générer sur l'hôte puis le copier produit un binaire glibc inutilisable.
-RUN node_modules/.bin/prisma generate --schema server/prisma/schema.prisma
+RUN bunx --bun prisma generate --schema server/prisma/schema.prisma
 
 # Les deux points de montage, créés et attribués AVANT de descendre en droits :
 #   server/prisma/data → la base SQLite (Prisma résout une URL relative depuis
@@ -72,11 +72,11 @@ RUN node_modules/.bin/prisma generate --schema server/prisma/schema.prisma
 # Docker recopie la propriété de ces dossiers dans un volume nommé neuf : sans
 # ce chown, le process ne pourrait rien écrire.
 RUN mkdir -p server/data server/prisma/data \
-    && chown -R node:node server/data server/prisma/data \
+    && chown -R bun:bun server/data server/prisma/data \
     && chmod +x docker-entrypoint.sh
 
-USER node
+USER bun
 EXPOSE 4444
 
 ENTRYPOINT ["/sbin/tini", "--", "/app/docker-entrypoint.sh"]
-CMD ["node", "index.js"]
+CMD ["bun", "index.js"]
