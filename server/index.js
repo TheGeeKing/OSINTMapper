@@ -124,7 +124,17 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   message: { code: 'too_many_logins', error: 'Trop de tentatives de connexion. Réessayez dans 15 minutes.' },
 });
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, message: { code: 'too_many_attempts', error: 'Too many attempts' } });
+// Le reste de /api/auth (mot de passe, déconnexion…) : seuls les ÉCHECS comptent.
+// /me est appelé à chaque chargement de page et la connexion a déjà son limiteur
+// - les compter ici faisait basculer toute une équipe derrière une même IP
+// (VPN) en 429 au bout de 60 chargements de page.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  skipSuccessfulRequests: true,
+  skip: (req) => req.path === '/me' || req.path === '/login',
+  message: { code: 'too_many_attempts', error: 'Too many attempts' },
+});
 
 /**
  * Dépôt de pièces jointes : 40 par quart d'heure et par compte.
