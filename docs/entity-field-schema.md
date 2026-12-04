@@ -305,7 +305,7 @@ All offline, deterministic, unit-tested with valid and invalid samples.
 | `ipv6` | RFC 5952 parse via the platform `URL`/`net` helper; warning on ULA / link-local |
 | `cidr` | `ipv4`/`ipv6` plus prefix length 0-32 / 0-128 |
 | `domain` | labels 1-63 chars, `[a-z0-9-]`, no leading/trailing hyphen, total at most 253, TLD alphabetic; punycode accepted |
-| `onion` | v3: 56 base32 chars + `.onion`, checksum byte verified; v2 (16 chars) is `invalid` with `val.onion.v2obsolete` |
+| `onion` | v3: 56 base32 chars + `.onion` and version byte 3; the SHA3 checksum is not verified (no sync SHA3 in the browser). v2 (16 chars) is `invalid` with `val.onion.v2obsolete` |
 | `url` | parses with `new URL`, scheme in http/https/ftp/tor |
 | `mac` | 6 octets, separators `:` `-` `.` or none; warning if locally administered or multicast bit set |
 | `imei` | 15 digits + Luhn; `imeisv` 16 digits without check digit |
@@ -315,9 +315,9 @@ All offline, deterministic, unit-tested with valid and invalid samples.
 | `cardPan` | 12-19 digits + Luhn; network detected from the prefix; stored in full |
 | `vin` | 17 chars, no I/O/Q, ISO 3779 check digit (position 9) verified for North American VINs, warning only elsewhere |
 | `plate` | per `registered_country`: FR `AA-123-AA` (SIV) or legacy `123 ABC 45`, DE, UK, others fall back to `unchecked` |
-| `phoneE164` | parsed with libphonenumber-style rules, `valid` if possible number for its region, `warning` if only "possible", not "valid" |
+| `phoneE164` | shape only: `+` then 8-15 digits, first digit not 0. Digits without `+` give a `warning` (country code missing). No per-country numbering plans (would need a libphonenumber-sized table) |
 | `btc` | base58check (P2PKH/P2SH) or bech32/bech32m checksum |
-| `eth` | `0x` + 40 hex; warning if mixed case with a failing EIP-55 checksum |
+| `eth` | `0x` + 40 hex. The EIP-55 mixed-case checksum is not verified (needs Keccak-256) |
 | `sol` | base58, decodes to 32 bytes |
 | `xmr` | 95 or 106 chars, base58 Monero alphabet, prefix `4` or `8` |
 | `trx` | base58check, prefix `T`, 34 chars |
