@@ -395,6 +395,13 @@ any of the three languages.
   export carries a visible "Redacted export" banner and lists how many values
   were masked, so a reader knows content was withheld. Masking is applied to
   the export copy only; the case data is untouched.
+
+**As built (step 6).** The mode is a toggle in the ⚙️ menu ("Redact sensitive fields"), not a dialog; it applies to the PDF and JSON exports, whose labels then read "(redacted)".
+- The PDF carries a red banner with the masked count and a note; the JSON carries `exportMode: "full"|"redacted"` and `redaction: {masked, note}`.
+- Free text (name, description, notes, tags, aliases, address, history, comments, link labels, case title, timeline) is scrubbed only of the **exact** sensitive values (literal, case-insensitive, at least 6 characters). A value retyped with other spacing, a photo, an attached file, stickers and post-its are not detected.
+- The full archive is never redacted: the archive item is disabled while the toggle is on.
+- Both exports now list the type-specific fields ("Type-specific fields" in the PDF); the PDF no longer prints `props` as `[object Object]`.
+
 - Initial `sensitive` set: `national_id`, `doc_number` on ID/passport, card
   `pan`, `iban`, bank `account_no`, `tax number`, `tech_apikey` values,
   `imsi`/`iccid`, wallet `seed` if ever added. Adjustable per subtype.
