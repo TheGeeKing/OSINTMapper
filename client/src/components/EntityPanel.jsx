@@ -3,6 +3,7 @@ import { buildPluginContext } from '../plugins/core/context.js';
 import { PluginErrorBoundary } from '../plugins/core/ErrorBoundary.jsx';
 import { getLocale, traduire, useT } from '../i18n';
 import { libellePlugin } from '../lib/constantesTraduites.js';
+import { safeUrl } from '../lib/safeUrl.js';
 
 /** Extensions / MIME acceptés côté file picker (alignés sur le serveur). */
 const ACCEPT_IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
@@ -516,7 +517,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
                 const isAvatar = meta.photo === img.url;
                 return (
                   <div key={img.url} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: `2px solid ${isAvatar ? t.accent : t.border}`, background: t.surfaceAlt }}>
-                    <a href={img.url} target="_blank" rel="noopener noreferrer">
+                    <a href={safeUrl(img.url)} target="_blank" rel="noopener noreferrer">
                       <img src={img.url} alt={img.name} style={{ width: '100%', height: 88, objectFit: 'cover', display: 'block' }} onError={e => { e.target.style.opacity = '0.3'; }} />
                     </a>
                     {!isViewer && (
@@ -548,14 +549,14 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
                 return (
                   <div key={(f.url || '') + idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px', background: t.surfaceAlt, borderRadius: 8, fontSize: 11 }}>
                     {isImg && f.url ? (
-                      <a href={f.url} target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0 }}>
+                      <a href={safeUrl(f.url)} target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0 }}>
                         <img src={f.url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 6, border: `1px solid ${t.border}` }} onError={e => { e.target.style.display = 'none'; }} />
                       </a>
                     ) : (
                       <div style={{ width: 48, height: 48, borderRadius: 6, background: t.surface, border: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0 }}>📄</div>
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <a href={f.url} target="_blank" rel="noopener noreferrer" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: t.accent, fontWeight: 600, textDecoration: 'none' }}>{f.name || f.url || '?'}</a>
+                      <a href={safeUrl(f.url)} target="_blank" rel="noopener noreferrer" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: t.accent, fontWeight: 600, textDecoration: 'none' }}>{f.name || f.url || '?'}</a>
                       <div style={{ fontSize: 9, color: t.textMuted, marginTop: 2 }}>
                         {(f.ext || '').toUpperCase()}{f.size ? ` · ${(f.size / 1024).toFixed(0)} Ko` : ''}
                       </div>
