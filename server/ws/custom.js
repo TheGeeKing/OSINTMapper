@@ -225,6 +225,9 @@ export function setupCustomWs(app) {
       // vérification serveur doit suivre la même règle, sinon les actions d'un
       // admin échouent en silence.
       const self = room.clients.get(ws);
+      // Une socket encore en attente d'approbation n'est pas dans la salle : elle
+      // ne peut ni écrire au chat ni modérer (self indéfini faisait lever le chat).
+      if (!self) return;
       const canModerate = !!(self?.isOwner || self?.isAdmin);
 
       // ═══ APPROBATION / REFUS D'UNE DEMANDE D'ENTRÉE ═══
