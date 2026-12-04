@@ -10,10 +10,16 @@ import os from 'os';
 import path from 'path';
 import { validerDossierDonnees, suggestions, CODES } from './paths.js';
 
+// Les chemins POSIX des tests sont normalisés par path.resolve avant comparaison :
+// sous Windows, '/etc' devient 'C:\etc' et ne correspondrait plus à la liste.
+// L'installateur ne vise que POSIX (start.sh) : ces deux cas testent des
+// racines type '/etc' et '/tmp/' qui n'ont pas d'équivalent sous Windows.
+const itPosix = process.platform === 'win32' ? it.skip : it;
+const norm = (p) => path.resolve(p);
 const faussefs = (existants = [], contenu = {}) => ({
-  existsSync: (p) => existants.includes(p),
+  existsSync: (p) => existants.map(norm).includes(norm(p)),
   statSync: () => ({ isDirectory: () => true }),
-  readdirSync: (p) => contenu[p] || [],
+  readdirSync: (p) => contenu[p] || contenu[norm(p)] || Object.entries(contenu).find(([k]) => norm(k) === norm(p))?.[1] || [],
   writeFileSync: () => {},
   unlinkSync: () => {},
 });
@@ -29,7 +35,7 @@ describe('validerDossierDonnees', () => {
     expect(validerDossierDonnees('./donnees').code).toBe(CODES.RELATIF);
   });
 
-  it('refuse les racines système et leurs enfants directs', () => {
+  itPosix('refuse les racines système et leurs enfants directs', () => {
     for (const p of ['/', '/etc', '/etc/osintmapper', '/usr/osintmapper', '/boot/x']) {
       expect(validerDossierDonnees(p, { fsModule: faussefs(['/', '/etc', '/usr', '/boot']) }).code).toBe(CODES.SYSTEME);
     }
@@ -65,7 +71,7 @@ describe('validerDossierDonnees', () => {
     expect(validerDossierDonnees(cible, { fsModule: fs }).code).toBe(CODES.OK);
   });
 
-  it('signale /tmp sans le refuser', () => {
+  itPosix('signale /tmp sans le refuser', () => {
     const r = validerDossierDonnees('/tmp/om/donnees', { fsModule: faussefs(['/tmp', '/tmp/om']) });
     expect(r.code).toBe(CODES.OK);
     expect(r.avertissement).toMatch(/redémarrage/);

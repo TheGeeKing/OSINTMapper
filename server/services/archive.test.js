@@ -6,8 +6,9 @@ import { unzipSync, strFromU8 } from 'fflate';
 const disque = new Map();
 vi.mock('fs', () => ({
   default: {
-    existsSync: (p) => disque.has(String(p).split('/').pop()),
-    readFileSync: (p) => disque.get(String(p).split('/').pop()),
+    // Séparateur POSIX ou Windows : path.join en produit un selon la plateforme.
+    existsSync: (p) => disque.has(String(p).split(/[\\/]/).pop()),
+    readFileSync: (p) => disque.get(String(p).split(/[\\/]/).pop()),
   },
 }));
 
