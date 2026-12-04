@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const Y = require('yjs');
 
-const etat = vi.hoisted(() => ({ cas: null, fichier: null, ecrits: [], cle: null }));
+const etat = vi.hoisted(() => ({ cas: null, fichier: null, ecrits: [], cle: null, autre: null }));
 
 vi.mock('@prisma/client', () => ({
   PrismaClient: class {
@@ -19,16 +19,17 @@ vi.mock('./caseFile.js', () => ({
   loadCaseFile: async () => etat.fichier,
   saveCaseFile: async (id, data, opts) => { etat.ecrits.push({ data, opts }); },
 }));
-vi.mock('./sessionKeys.js', () => ({ getSessionKey: () => etat.cle }));
+vi.mock('./sessionKeys.js', () => ({ getSessionKey: () => etat.cle, getAnySessionKey: () => etat.autre ?? null }));
 vi.mock('./snapshots.js', () => ({ maybeAutoSnapshot: () => {} }));
 
-const { ensureSeeded, flush, abandon, NeedsUnlockError, serialiser } = await import('./yjsPersistence.js');
+const { ensureSeeded, flush, abandon, NeedsUnlockError, serialiser, provideKey, hasUnsaved, whenClean } = await import('./yjsPersistence.js');
 
 beforeEach(() => {
   etat.cas = { id: 'c1', title: 'T', description: 'D', encrypted: false, status: 'ACTIVE' };
   etat.fichier = { entities: [{ id: 'e1', label: 'un' }], links: [], stickers: [], postits: [], timeline: [{ t: 1 }] };
   etat.ecrits = [];
   etat.cle = null;
+  etat.autre = null;
 });
 
 describe('yjsPersistence', () => {
@@ -85,5 +86,80 @@ describe('yjsPersistence', () => {
     etat.cas.status = 'DELETED';
     await flush(doc2, 'c1');
     expect(etat.ecrits).toHaveLength(0);
+  });
+
+  describe('perte de la clé de session (enquête chiffrée)', () => {
+    const ajouter = (doc, id) => { const m = new Y.Map(); m.set('id', id); doc.getMap('entities').set(id, m); };
+    const ouvrirChiffree = async () => {
+      etat.cas.encrypted = true; etat.cle = 'mdp';
+      const doc = new Y.Doc();
+      await ensureSeeded(doc, 'c1', 'u1');
+      return doc;
+    };
+
+    it('écrit quand même après expiration de la clé, grâce au mot de passe de la salle', async () => {
+      const doc = await ouvrirChiffree();
+      etat.cle = null; // expirée (2 h)
+      ajouter(doc, 'e9');
+      await flush(doc, 'c1');
+      expect(etat.ecrits).toHaveLength(1);
+      expect(etat.ecrits[0].opts).toEqual({ encrypted: true, password: 'mdp' });
+      expect(hasUnsaved(doc)).toBe(false);
+    });
+
+    it('utilise la clé d un autre utilisateur déverrouillé', async () => {
+      const doc = await ouvrirChiffree();
+      doc._om.password = null; etat.cle = null; etat.autre = 'autre-mdp';
+      ajouter(doc, 'e9');
+      await flush(doc, 'c1');
+      expect(etat.ecrits[0].opts.password).toBe('autre-mdp');
+    });
+
+    it('sans aucune clé : garde le travail, signale le verrou, et le reprend au déverrouillage', async () => {
+      const doc = await ouvrirChiffree();
+      doc._om.password = null; etat.cle = null;
+      ajouter(doc, 'e9');
+      await flush(doc, 'c1');
+      expect(etat.ecrits).toHaveLength(0);
+      expect(hasUnsaved(doc)).toBe(true);
+      expect(doc.getMap('_session').get('needsUnlock')).toBe(true);
+
+      await provideKey(doc, 'u1', 'nouveau');
+      expect(etat.ecrits).toHaveLength(1);
+      expect(etat.ecrits[0].opts.password).toBe('nouveau');
+      expect(etat.ecrits[0].data.entities.map(e => e.id)).toContain('e9');
+      expect(doc.getMap('_session').get('needsUnlock')).toBeUndefined();
+      expect(hasUnsaved(doc)).toBe(false);
+      clearTimeout(doc._om.timer);
+    });
+
+    it('whenClean est appelé une fois le document écrit', async () => {
+      const doc = await ouvrirChiffree();
+      doc._om.password = null; etat.cle = null;
+      ajouter(doc, 'e9');
+      await flush(doc, 'c1');
+      let appele = 0;
+      whenClean(doc, () => { appele++; });
+      await provideKey(doc, 'u1', 'x');
+      expect(appele).toBe(1);
+      clearTimeout(doc._om.timer);
+    });
+
+    it('le marqueur needsUnlock ne déclenche pas lui-même une écriture', async () => {
+      const doc = await ouvrirChiffree();
+      doc._om.password = null; etat.cle = null;
+      ajouter(doc, 'e9');
+      await flush(doc, 'c1');
+      etat.ecrits.length = 0;
+      doc._om.dirty = false; clearTimeout(doc._om.timer); doc._om.timer = null;
+      doc.transact(() => doc.getMap('_session').set('x', 1), 'persist');
+      expect(doc._om.dirty).toBe(false);
+    });
+
+    it('le mot de passe n est jamais mis en cache pour une enquête en clair', async () => {
+      const doc = new Y.Doc();
+      await ensureSeeded(doc, 'c1', 'u1');
+      expect(doc._om.password).toBeNull();
+    });
   });
 });

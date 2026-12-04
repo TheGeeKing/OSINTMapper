@@ -28,6 +28,26 @@ export function setSessionKey(caseId, userId, password) {
   sessionKeys.get(caseId).set(userId, { password, expiresAt: Date.now() + SESSION_KEY_TTL_MS });
 }
 
+/**
+ * Clé valide de N'IMPORTE QUEL utilisateur de l'enquête.
+ *
+ * Le mot de passe d'une enquête chiffrée est unique : la clé d'un autre
+ * participant déverrouillé suffit à écrire le fichier. Sans cela la sauvegarde
+ * dépendait d'UN seul utilisateur (le dernier connecté), et son départ ou
+ * l'expiration de sa clé bloquait l'écriture pour tout le monde.
+ */
+export function getAnySessionKey(caseId) {
+  const users = sessionKeys.get(caseId);
+  if (!users) return null;
+  const now = Date.now();
+  for (const [userId, entry] of users) {
+    if (now > entry.expiresAt) { users.delete(userId); continue; }
+    entry.expiresAt = now + SESSION_KEY_TTL_MS;
+    return entry.password;
+  }
+  return null;
+}
+
 export function clearSessionKeys(caseId) {
   sessionKeys.delete(caseId);
 }

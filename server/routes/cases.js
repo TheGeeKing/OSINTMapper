@@ -12,7 +12,7 @@ import { issueTicket } from '../services/wsTicket.js';
 import { saveCaseFile, loadCaseFile, getCaseFileInfo, deleteCaseFile, getCaseFileBuffer, importCaseFile } from '../services/caseFile.js';
 import { createSnapshot, maybeAutoSnapshot, listSnapshots, restoreSnapshot, deleteSnapshots } from '../services/snapshots.js';
 import { buildArchive, archiveFilename } from '../services/archive.js';
-import { closeYjsRoom, reconnectYjsUser } from '../ws/yjs.js';
+import { closeYjsRoom, reconnectYjsUser, resumeRoom } from '../ws/yjs.js';
 import { expulserDeLaSalle } from '../ws/custom.js';
 import { config } from '../config.js';
 import { getSessionKey, setSessionKey, clearSessionKeys } from '../services/sessionKeys.js';
@@ -190,6 +190,8 @@ router.post('/:id/unlock', requireCaseAccess, unlockLimiter, async (req, res) =>
     // Try to decrypt - throws on wrong password
     const data = await loadCaseFile(c.id, password);
     setSessionKey(c.id, req.user.id, password);
+    // Une salle ouverte peut détenir du travail non écrit faute de clé.
+    await resumeRoom(c.id, req.user.id, password).catch((e) => console.error('resumeRoom:', e.message));
 
     res.json({
       ok: true,

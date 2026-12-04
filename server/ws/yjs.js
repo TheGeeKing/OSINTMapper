@@ -20,7 +20,7 @@ import { createRequire } from 'module';
 import { verifyWsToken, getUserById } from '../middleware/auth.js';
 import { resolveCaseRole } from '../middleware/caseAccess.js';
 import { consumeTicket } from '../services/wsTicket.js';
-import { ensureSeeded, flush, abandon, NeedsUnlockError } from '../services/yjsPersistence.js';
+import { ensureSeeded, flush, abandon, NeedsUnlockError, provideKey, hasUnsaved, whenClean } from '../services/yjsPersistence.js';
 
 import * as decoding from 'lib0/decoding';
 
@@ -212,11 +212,23 @@ export function setupYjsWs(app) {
         // modifications (< 1,5 s) ne sont pas encore sur disque.
         await flush(d, caseId).catch(() => {});
         // Quelqu'un a pu se reconnecter pendant l'écriture.
-        if (docs.get(caseId) === d && d.conns.size === 0) {
-          docs.delete(caseId);
-          d.destroy();
-          console.log(`  [yjs/${caseId}] salle vide - document libéré`);
+        if (docs.get(caseId) !== d || d.conns.size > 0) return;
+        const liberer = () => {
+          if (docs.get(caseId) === d && d.conns.size === 0) {
+            docs.delete(caseId);
+            d.destroy();
+            console.log(`  [yjs/${caseId}] salle vide - document libéré`);
+          }
+        };
+        // L'écriture a échoué (clé perdue, disque plein…) : le document en
+        // mémoire est la SEULE copie du travail. On le garde, l'écriture est
+        // retentée en boucle, et il n'est libéré qu'une fois sur disque.
+        if (hasUnsaved(d)) {
+          console.error(`  [yjs/${caseId}] salle vide mais modifications non écrites - document conservé`);
+          whenClean(d, liberer);
+          return;
         }
+        liberer();
       }, 100);
     });
 
@@ -290,4 +302,15 @@ export function hasLiveRoom(caseId) {
 /** Écrit immédiatement tous les documents modifiés (arrêt du serveur). */
 export async function flushAllRooms() {
   await Promise.all(Array.from(docs.entries()).map(([id, d]) => flush(d, id).catch(() => {})));
+}
+
+/**
+ * Un utilisateur vient de déverrouiller l'enquête : donne la clé à la salle
+ * ouverte pour qu'elle écrive ce qui attendait en mémoire.
+ */
+export async function resumeRoom(caseId, userId, password) {
+  const d = docs.get(caseId);
+  if (!d) return false;
+  await provideKey(d, userId, password);
+  return true;
 }
