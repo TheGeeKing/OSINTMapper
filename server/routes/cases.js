@@ -239,7 +239,7 @@ router.post('/:id/unlock', requireCaseAccess, unlockLimiter, async (req, res) =>
 router.post('/:id/save', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, requireCaseRole('OWNER', 'ANALYST'), async (req, res) => {
   try {
     const caseId = req.params.id;
-    const { entities, links, stickers, postits } = req.body;
+    const { entities, links, stickers, postits, timeline } = req.body;
 
     const c = req.case;
 
@@ -248,7 +248,11 @@ router.post('/:id/save', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, req
 
     // Load existing data to merge (in case only some fields are sent)
     let existing = { entities: [], links: [], stickers: [], postits: [], meta: {} };
-    try { existing = await loadCaseFile(caseId, password) || existing; } catch {}
+    // Un échec de lecture (fichier corrompu, mauvaise clé) NE doit PAS retomber
+    // sur un état vide : l'écriture qui suit écraserait l'enquête existante.
+    if (getCaseFileInfo(caseId).exists) {
+      existing = await loadCaseFile(caseId, password) || existing;
+    }
 
     await saveCaseFile(caseId, {
       meta: existing.meta || { title: c.title, description: c.description },
@@ -256,6 +260,7 @@ router.post('/:id/save', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, req
       links: links || existing.links || [],
       stickers: stickers || existing.stickers || [],
       postits: postits || existing.postits || [],
+      timeline: timeline || existing.timeline || [],
     }, { encrypted: c.encrypted, password });
 
     await prisma.case.update({ where: { id: caseId }, data: { updatedAt: new Date() } });
