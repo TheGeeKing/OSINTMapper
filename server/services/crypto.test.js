@@ -85,3 +85,30 @@ describe('chiffrement d’enquête', () => {
     expect(tourne).toBe(true);
   });
 });
+
+describe('chiffrement - robustesse supplémentaire', () => {
+  it('sel et IV différents à chaque chiffrement', async () => {
+    const a = await encrypt({ x: 1 }, 'pw'); const b = await encrypt({ x: 1 }, 'pw');
+    expect(a.salt).not.toBe(b.salt); expect(a.iv).not.toBe(b.iv); expect(a.data).not.toBe(b.data);
+  });
+  it('refuse un tag altéré', async () => {
+    const e = await encrypt({ x: 1 }, 'pw');
+    const tag = Buffer.from(e.tag, 'hex'); tag[0] ^= 1;
+    await expect(decrypt({ ...e, tag: tag.toString('hex') }, 'pw')).rejects.toThrow(/incorrect|corrompu/i);
+  });
+  it('refuse un compte d’itérations absurde', async () => {
+    const e = await encrypt({ x: 1 }, 'pw');
+    for (const iterations of [0, -1, 1.5, 1e12, 'abc']) {
+      await expect(decrypt({ ...e, iterations }, 'pw')).rejects.toThrow(/incorrect|corrompu/i);
+    }
+  });
+  it('gère un objet vide, des Unicode et un gros volume', async () => {
+    for (const o of [{}, { s: '日本語🕵️' }, { big: 'x'.repeat(2_000_000) }]) {
+      expect(await decrypt(await encrypt(o, 'pw'), 'pw')).toEqual(o);
+    }
+  });
+  it('mot de passe Unicode / long', async () => {
+    const pw = 'pässwörd-日本-' + 'z'.repeat(500);
+    expect(await decrypt(await encrypt({ a: 1 }, pw), pw)).toEqual({ a: 1 });
+  });
+});
