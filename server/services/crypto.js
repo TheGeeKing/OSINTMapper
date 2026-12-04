@@ -113,9 +113,9 @@ export async function decrypt(encObj, password) {
  * Verify a password against an encrypted file without fully decrypting.
  * Returns true if the password is correct.
  */
-export function verifyPassword(encObj, password) {
+export async function verifyPassword(encObj, password) {
   try {
-    decrypt(encObj, password);
+    await decrypt(encObj, password);
     return true;
   } catch {
     return false;
