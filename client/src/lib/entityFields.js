@@ -105,6 +105,23 @@ export function getIdentifierField(subtype, schema = FIELD_SCHEMA) {
 }
 
 /**
+ * The node label follows the identifier field until the analyst names it by
+ * hand. No flag is stored: the label "follows" while it is still empty, still
+ * the type's default name, or still equal to the identifier's previous value.
+ * Returns the new label, or null to leave it alone.
+ */
+export function followIdentifier(entity, def, before, after) {
+  if (!def?.identifier || !entity) return null;
+  const next = String(after ?? '').trim();
+  if (!next) return null;
+  const label = String(entity.label ?? '').trim();
+  const prev = String(before ?? '').trim();
+  const isDefault = label === String(ALL_ITEMS[entity.subtype]?.label ?? '').trim();
+  if (label && !isDefault && label !== prev) return null;
+  return next === label ? null : next;
+}
+
+/**
  * Check every filled field of an entity. Returns `{ [key]: Result }` with one
  * entry per schema field plus the cross-field rule failures. Derived on
  * demand, never stored, so it cannot go stale.

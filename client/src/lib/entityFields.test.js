@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getFields, getRules, getIdentifierField, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
+import { getFields, getRules, getIdentifierField, followIdentifier, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
 import { ERROR_KEYS } from './entityValidators.js';
 import { ALL_ITEMS } from './constants.jsx';
 import fr from '../i18n/fr.js';
@@ -399,5 +399,27 @@ describe('definitions for the remaining categories', () => {
   });
   it('the shipped schema stays lint-clean', () => {
     expect(lintSchema(FIELD_SCHEMA)).toEqual([]);
+  });
+});
+
+describe('followIdentifier', () => {
+  const idf = { key: 'email', identifier: true };
+  const sub = 'email_gmail';
+  const dflt = ALL_ITEMS[sub].label;
+  it('fills a label that is still the type default or empty', () => {
+    expect(followIdentifier({ subtype: sub, label: dflt }, idf, '', 'bob@x.fr')).toBe('bob@x.fr');
+    expect(followIdentifier({ subtype: sub, label: '' }, idf, '', 'bob@x.fr')).toBe('bob@x.fr');
+  });
+  it('keeps following while the label equals the previous value', () => {
+    expect(followIdentifier({ subtype: sub, label: 'bob@x' }, idf, 'bob@x', 'bob@x.fr')).toBe('bob@x.fr');
+  });
+  it('stops once the analyst named it by hand', () => {
+    expect(followIdentifier({ subtype: sub, label: 'Compte de Bob' }, idf, 'bob@x', 'bob@x.fr')).toBeNull();
+  });
+  it('leaves the label alone for non-identifier fields, cleared values and no-ops', () => {
+    expect(followIdentifier({ subtype: sub, label: dflt }, { key: 'x' }, '', 'v')).toBeNull();
+    expect(followIdentifier({ subtype: sub, label: 'a@b.c' }, idf, 'a@b.c', '  ')).toBeNull();
+    expect(followIdentifier({ subtype: sub, label: 'a@b.c' }, idf, 'a@b', 'a@b.c')).toBeNull();
+    expect(followIdentifier(null, idf, '', 'v')).toBeNull();
   });
 });

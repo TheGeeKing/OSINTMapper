@@ -4,7 +4,7 @@ import { PluginErrorBoundary } from '../plugins/core/ErrorBoundary.jsx';
 import { getLocale, traduire, useT } from '../i18n';
 import { libellePlugin } from '../lib/constantesTraduites.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { getFields, getSection, writeFieldValue, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
+import { getFields, getSection, writeFieldValue, followIdentifier, readFieldValue, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
 import EntityFieldInput from './EntityFieldInput.jsx';
 import { findRelated } from '../lib/entityIndex.js';
 
@@ -228,7 +228,12 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
       const next = writeFieldValue(meta, def, value, { commit: true });
       if (JSON.stringify(next) === JSON.stringify(meta)) return;
     }
-    updateEntity(selectedId, (e) => ({ metadata: writeFieldValue(e.metadata || {}, def, value, { commit }) }));
+    updateEntity(selectedId, (e) => {
+      const before = readFieldValue(e.metadata || {}, def);
+      const metadata = writeFieldValue(e.metadata || {}, def, value, { commit });
+      const label = followIdentifier(e, def, before, readFieldValue(metadata, def));
+      return label == null ? { metadata } : { metadata, label };
+    });
   };
   const geocode = async () => {
     const query = meta.address || entity.description || '';

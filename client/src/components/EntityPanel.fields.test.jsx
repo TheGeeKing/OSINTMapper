@@ -95,6 +95,17 @@ describe('champs propres au type', () => {
     expect(patch.metadata.first_name).toBeUndefined();
   });
 
+  it("le nom suit l'identifiant tant qu'il n'a pas été renommé à la main", async () => {
+    const compte = { ...personne, type: 'email', subtype: 'email_gmail', label: 'Gmail' };
+    const updateEntity = vi.fn();
+    await monter(<Panneau entity={compte} updateEntity={updateEntity} />);
+    const mail = [...conteneur.querySelectorAll('input')].find(i => i.closest('div')?.parentElement?.textContent.startsWith(fr['champ.email']));
+    await saisir(mail, 'bob@gmail.com');
+    expect(updateEntity.mock.calls.at(-1)[1](compte).label).toBe('bob@gmail.com');
+    const renomme = { ...compte, label: 'Compte de Bob' };
+    expect(updateEntity.mock.calls.at(-1)[1](renomme).label).toBeUndefined();
+  });
+
   it("une nationalité invalide est signalée dans la fiche", async () => {
     await monter(<Panneau entity={{ ...personne, metadata: { props: { nationality: 'ZZ' } } }} />);
     expect(conteneur.querySelector('[data-field-state="invalid"]').textContent).toContain(fr['val.country.unknown']);
