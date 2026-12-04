@@ -1418,4 +1418,12 @@ export default {
   'champ.floor': 'Stockwerk',
   'champ.access_notes': 'Zugangshinweise',
   'val.ip.format': 'Ungültige IP-Adresse (IPv4 oder IPv6)',
+  // ── Duplicate hints and case search (entityIndex.js) ───────────────────────
+  'graphe.dansLeDossier': 'In diesem Fall',
+  'panneau.valeursPartagees': 'Auch an anderer Stelle im Fall',
+  'panneau.doublon': 'Mögliches Duplikat',
+  'panneau.memeValeur': 'Gleicher Wert',
+  'panneau.voirEntite': 'Öffnen',
+  'panneau.lierEntite': 'Verknüpfen',
+  'panneau.dejaLie': 'Bereits verknüpft',
 };

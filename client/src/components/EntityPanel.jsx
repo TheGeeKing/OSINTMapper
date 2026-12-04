@@ -6,6 +6,7 @@ import { libellePlugin } from '../lib/constantesTraduites.js';
 import { safeUrl } from '../lib/safeUrl.js';
 import { getFields, getSection, writeFieldValue, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
 import EntityFieldInput from './EntityFieldInput.jsx';
+import { findRelated } from '../lib/entityIndex.js';
 
 /** Extensions / MIME acceptés côté file picker (alignés sur le serveur). */
 const ACCEPT_IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
@@ -220,6 +221,8 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
   const fieldValues = collectValues(entity.subtype, meta);
   const fieldResults = checkEntityProps(entity.subtype, fieldValues);
   const toReview = needsReview(fieldResults);
+  // Même valeur ailleurs dans le dossier : doublon probable ou même objet vu sous un autre rôle.
+  const related = useMemo(() => findRelated(entity, entities, links), [entity, entities, links]);
   const changeField = (def, value, commit = false) => {
     if (commit) {
       const next = writeFieldValue(meta, def, value, { commit: true });
@@ -484,6 +487,25 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
             {specificRows.map(row => row.length === 1
               ? renderField(row[0])
               : <div key={row.map(d => d.key).join()} style={{ display: "flex", gap: 8 }}>{row.map(renderField)}</div>)}
+            {related.length > 0 && (
+              <div data-related style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 8, background: t.surfaceAlt, border: `1px solid ${t.border}`, borderRadius: 8 }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: t.textMuted, textTransform: 'uppercase', letterSpacing: '.04em' }}>{tr('panneau.valeursPartagees')}</div>
+                {related.slice(0, 5).map(h => (
+                  <div key={h.entity.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                    <span style={{ padding: '1px 6px', borderRadius: 5, fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap', background: (h.duplicate ? t.warning : t.accent) + '20', color: h.duplicate ? t.warning : t.accent }}>
+                      {h.duplicate ? tr('panneau.doublon') : tr('panneau.memeValeur')}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }} title={h.entity.label}>{h.entity.label}</span>
+                    <span style={{ fontSize: 9, color: t.textMuted, whiteSpace: 'nowrap' }}>{ALL_ITEMS[h.entity.subtype]?.label}</span>
+                    <button type="button" onClick={() => setSelectedId(h.entity.id)} style={{ padding: '2px 6px', fontSize: 10, background: 'none', border: `1px solid ${t.border}`, borderRadius: 5, color: t.textSecondary, cursor: 'pointer' }}>{tr('panneau.voirEntite')}</button>
+                    {h.linked
+                      ? <span style={{ fontSize: 9, color: t.textMuted, whiteSpace: 'nowrap' }}>{tr('panneau.dejaLie')}</span>
+                      : (!isViewer && addLink && <button type="button" onClick={() => addLink(selectedId, h.entity.id)} style={{ padding: '2px 6px', fontSize: 10, background: t.accent + '18', border: `1px solid ${t.accent}50`, borderRadius: 5, color: t.accent, cursor: 'pointer' }}>{tr('panneau.lierEntite')}</button>)}
+                  </div>
+                ))}
+                {related.length > 5 && <div style={{ fontSize: 10, color: t.textMuted }}>+{related.length - 5}</div>}
+              </div>
+            )}
           </Section>
         )}
         <Section t={t} title={tr('panneau.section.classification')} icon="🔒">

@@ -25,6 +25,7 @@ let runtimePluginsReady = false;
 // ============================================================================
 import { LINK_STRENGTHS, getStrengthFromConfidence } from "../lib/constants.jsx";
 import { useConstantes, libellePlugin, nomPlugin } from "../lib/constantesTraduites.js";
+import { searchEntities } from "../lib/entityIndex.js";
 import UnlockPrompt from "../components/UnlockPrompt";
 import { api } from "../lib/api";
 import { useT, useLangue, getLocale, traduire, LANGUES } from "../i18n";
@@ -1097,6 +1098,8 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   const toggleFav=iid=>setFavorites(p=>{const n=new Set(p);n.has(iid)?n.delete(iid):n.add(iid);return n;});
   const favItems=useMemo(()=>[...favorites].map(id=>ALL_ITEMS[id]).filter(Boolean),[favorites]);
   const recentItems=useMemo(()=>{const freq={};entities.forEach(e=>{if(e.subtype)freq[e.subtype]=(freq[e.subtype]||0)+1;});return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,count])=>({...ALL_ITEMS[id],count})).filter(Boolean);},[entities]);
+  const entityHits=useMemo(()=>searchEntities(entities,searchQuery),[entities,searchQuery]);
+  const openEntityHit=useCallback(id=>{const ent=entities.find(e=>e.id===id);if(!ent)return;setSelectedId(id);setSelectedLinkId(null);setRightPanelOpen(true);const r=canvasRef.current?.getBoundingClientRect();if(r)setPan({x:r.width/2-(ent.x+80)*zoom,y:r.height/2-(ent.y+30)*zoom});},[entities,zoom]);
   const filteredCats=useMemo(()=>{if(!searchQuery)return CATEGORIES;const q=searchQuery.toLowerCase();return CATEGORIES.map(c=>({...c,items:c.items.filter(it=>it.label.toLowerCase().includes(q)||it.desc?.toLowerCase().includes(q)||c.label.toLowerCase().includes(q))})).filter(c=>c.items.length>0);},[searchQuery]);
 
   // No text selection style
@@ -1214,6 +1217,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
           <div style={{padding:"14px 16px 6px",display:"flex",alignItems:"center",gap:6,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",color:t.textMuted}}>{tr('graphe.entites')}</div>
           <div style={{padding:"6px 16px 10px"}}><div style={{display:"flex",alignItems:"center",gap:8,background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:8,padding:"8px 12px"}}><span style={{color:t.textMuted}}>{I.search}</span><input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder={tr('graphe.rechercher')} style={{background:"none",border:"none",color:t.text,fontSize:13,outline:"none",width:"100%",fontFamily:"inherit"}}/></div></div>
           <div style={{flex:1,overflowY:"auto",padding:"0 10px 16px"}}>
+            {entityHits.length>0&&<div data-entity-hits style={{marginBottom:8}}>
+              <div style={{display:"flex",alignItems:"center",gap:6,padding:"6px 6px 4px",fontSize:11,fontWeight:700,color:t.textMuted,textTransform:"uppercase",letterSpacing:"0.06em"}}>{tr('graphe.dansLeDossier')}<span style={{marginLeft:"auto",fontSize:11,color:t.accent,background:t.accent+"18",padding:"1px 8px",borderRadius:10}}>{entityHits.length}</span></div>
+              {entityHits.map(h=><div key={h.entity.id} onClick={()=>openEntityHit(h.entity.id)} style={{display:"flex",flexDirection:"column",gap:1,padding:"5px 8px",borderRadius:6,cursor:"pointer",fontSize:12,color:t.text,background:selectedId===h.entity.id?t.accent+"18":"none"}} onMouseEnter={e=>e.currentTarget.style.background=t.catHover} onMouseLeave={e=>e.currentTarget.style.background=selectedId===h.entity.id?t.accent+"18":"none"}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}><span style={{width:8,height:8,borderRadius:4,background:h.entity.color||t.accent,flexShrink:0}}/><span style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontWeight:600}}>{h.entity.label}</span><span style={{fontSize:10,color:t.textMuted,whiteSpace:"nowrap"}}>{ALL_ITEMS[h.entity.subtype]?.label}</span></div>
+                {h.where&&<div style={{paddingLeft:16,fontSize:10,color:t.textMuted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{tr(h.where.labelKey)} : {h.where.value}</div>}
+              </div>)}
+            </div>}
             {(favItems.length>0||recentItems.length>0)&&<div style={{marginBottom:6}}>
               {recentItems.length>0&&<><button onClick={()=>toggleCat("_recent")} style={{width:"100%",display:"flex",alignItems:"center",gap:8,padding:"8px 6px",background:"none",border:"none",cursor:"pointer",color:t.text,fontSize:13,fontWeight:600,borderRadius:6}}>{I.chev(openCats.has("_recent"))}<span>🕐</span><span>{tr('graphe.recents')}</span><span style={{marginLeft:"auto",fontSize:11,color:t.warning,background:t.warning+"18",padding:"1px 8px",borderRadius:10,fontWeight:700}}>{recentItems.length}</span></button>
               {openCats.has("_recent")&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{recentItems.map(it=><div key={it.id} draggable onDragStart={e=>e.dataTransfer.setData("subItemId",it.id)} onClick={()=>addEntity(it.id)} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 8px",borderRadius:6,cursor:"pointer",fontSize:12,color:t.text}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="transparent"}><div style={{width:8,height:8,borderRadius:4,background:it.color,flexShrink:0}}/><span style={{flex:1}}>{it.label}</span><span style={{fontSize:10,color:t.textMuted,background:t.surfaceAlt,padding:"1px 6px",borderRadius:8}}>×{it.count}</span></div>)}</div>}</>}

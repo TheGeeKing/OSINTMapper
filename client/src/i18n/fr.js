@@ -1434,4 +1434,12 @@ export default {
   'champ.floor': 'Étage',
   'champ.access_notes': 'Notes d\'accès',
   'val.ip.format': 'Adresse IP invalide (IPv4 ou IPv6)',
+  // ── Duplicate hints and case search (entityIndex.js) ───────────────────────
+  'graphe.dansLeDossier': 'Dans ce dossier',
+  'panneau.valeursPartagees': 'Retrouvé ailleurs dans le dossier',
+  'panneau.doublon': 'Doublon possible',
+  'panneau.memeValeur': 'Même valeur',
+  'panneau.voirEntite': 'Voir',
+  'panneau.lierEntite': 'Lier',
+  'panneau.dejaLie': 'Déjà lié',
 };

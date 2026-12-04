@@ -138,3 +138,58 @@ describe('champs propres au type', () => {
     expect(conteneur.textContent).toContain(fr['panneau.geolocaliser']);
   });
 });
+
+describe('valeurs retrouvées ailleurs dans le dossier', () => {
+  const IMEI = '490154203237518';
+  const base = { x: 0, y: 0, color: '#06b6d4', description: '', notes: '', comments: [], author: 'moi', createdAt: new Date().toISOString() };
+  const technique = { ...base, id: 't1', type: 'techid', subtype: 'tech_imei', label: 'IMEI du suspect', metadata: { props: { value: IMEI } } };
+  const telephone = { ...base, id: 't2', type: 'phone', subtype: 'phone_iphone', label: 'iPhone de Bob', metadata: { props: { imei: IMEI } } };
+  const jumeau = { ...base, id: 't3', type: 'techid', subtype: 'tech_imei', label: 'Même IMEI saisi deux fois', metadata: { props: { value: IMEI } } };
+  const autre = { ...base, id: 't4', type: 'techid', subtype: 'tech_imei', label: 'Autre IMEI', metadata: { props: { value: '356938035643809' } } };
+
+  const monterTechnique = (props = {}) => monter(<Panneau entity={technique} entities={[technique, telephone, autre]} {...props} />);
+  const bouton = (texte) => [...conteneur.querySelectorAll('[data-related] button')].find(b => b.textContent === texte);
+
+  it('signale la même valeur dans un autre type, avec Voir et Lier', async () => {
+    await monterTechnique();
+    const bloc = conteneur.querySelector('[data-related]');
+    expect(bloc.textContent).toContain(fr['panneau.valeursPartagees']);
+    expect(bloc.textContent).toContain('iPhone de Bob');
+    expect(bloc.textContent).toContain(fr['panneau.memeValeur']);
+    expect(bloc.textContent).not.toContain(fr['panneau.doublon']);
+    expect(bloc.textContent).not.toContain('Autre IMEI');
+  });
+
+  it('un même type et la même valeur est un doublon possible', async () => {
+    await monterTechnique({ entities: [technique, jumeau] });
+    expect(conteneur.querySelector('[data-related]').textContent).toContain(fr['panneau.doublon']);
+  });
+
+  it("Lier crée le lien, Voir sélectionne l'autre entité", async () => {
+    const addLink = vi.fn();
+    const setSelectedId = vi.fn();
+    await monterTechnique({ addLink, setSelectedId });
+    await act(async () => { bouton(fr['panneau.lierEntite']).click(); });
+    expect(addLink).toHaveBeenCalledWith('t1', 't2');
+    await act(async () => { bouton(fr['panneau.voirEntite']).click(); });
+    expect(setSelectedId).toHaveBeenCalledWith('t2');
+  });
+
+  it('un lien déjà posé remplace le bouton Lier', async () => {
+    await monterTechnique({ links: [{ id: 'l1', from: 't2', to: 't1', type: 'related' }] });
+    expect(conteneur.querySelector('[data-related]').textContent).toContain(fr['panneau.dejaLie']);
+    expect(bouton(fr['panneau.lierEntite'])).toBeUndefined();
+    expect(bouton(fr['panneau.voirEntite'])).toBeDefined();
+  });
+
+  it('en lecture seule : on peut voir, pas lier', async () => {
+    await monterTechnique({ isViewer: true });
+    expect(bouton(fr['panneau.voirEntite'])).toBeDefined();
+    expect(bouton(fr['panneau.lierEntite'])).toBeUndefined();
+  });
+
+  it("rien à signaler quand la valeur est unique", async () => {
+    await monter(<Panneau entity={autre} entities={[technique, telephone, autre]} />);
+    expect(conteneur.querySelector('[data-related]')).toBeNull();
+  });
+});

@@ -96,7 +96,7 @@ export const FIELD_SCHEMA = {
     // ── IP ───────────────────────────────────────────────────────────────
     ip: {
       fields: [
-        id('ip_address', 'text', { normalize: 'trim' }),
+        id('ip_address', 'text', { normalize: 'trim', match: 'ip' }),
         f('asn', 'text', { normalize: 'uppercaseNoSep', validate: { name: 'regex', pattern: '^(AS)?\\d{1,10}$' }, placeholder: 'AS15169' }),
         f('isp', 'text'),
         f('country', 'country', { normalize: ['trim', 'uppercaseNoSep'], validate: 'country', placeholder: 'FR' }),
@@ -176,7 +176,7 @@ export const FIELD_SCHEMA = {
       f('file_name', 'text'),
       f('mime', 'text', { normalize: ['trim', 'lowercase'], validate: { name: 'regex', pattern: '^[a-z0-9.+-]+/[a-z0-9.+-]+$' }, placeholder: 'image/jpeg' }),
       f('size_bytes', 'number', { validate: { name: 'numeric', min: 0 } }),
-      id('sha256', 'text', { normalize: ['trim', 'lowercase'], validate: { name: 'regex', pattern: '^[0-9a-f]{64}$' } }),
+      id('sha256', 'text', { match: 'hash', normalize: ['trim', 'lowercase'], validate: { name: 'regex', pattern: '^[0-9a-f]{64}$' } }),
       f('captured_at', 'datetime', { validate: 'date' }),
       f('device', 'text'),
       f('gps', 'text', { labelKey: 'panneau.champ.gps', placeholder: '43.1833, 5.7166', validate: 'coords' }),
@@ -624,7 +624,7 @@ export const FIELD_SCHEMA = {
     evi_numerique: [
       f('device', 'text'),
       f('extraction_tool', 'text'),
-      f('sha256', 'text', { normalize: ['trim', 'lowercase'], validate: { name: 'regex', pattern: '^[0-9a-f]{64}$' } }),
+      f('sha256', 'text', { match: 'hash', normalize: ['trim', 'lowercase'], validate: { name: 'regex', pattern: '^[0-9a-f]{64}$' } }),
     ],
     evi_temoignage: [
       f('witness', 'entityRef'),
@@ -634,7 +634,7 @@ export const FIELD_SCHEMA = {
     evi_objet: [f('seizure_no', 'text', { normalize: 'trim' })],
     evi_audio: [f('duration_s', 'number', { validate: { name: 'numeric', min: 0 } })],
     evi_lapi: [
-      f('plate', 'text', { normalize: 'uppercaseNoSep' }),
+      f('plate', 'text', { match: 'plate', normalize: 'uppercaseNoSep' }),
       f('camera_id', 'text'),
       f('seen_at', 'datetime', { validate: 'date' }),
     ],

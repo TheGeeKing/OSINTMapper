@@ -383,7 +383,7 @@ any of the three languages.
 
 ## Search, export, graph
 
-- Global search indexes `searchable` props.
+- Case search (the sidebar search box, new "In this case" list above the type palette) matches the name, description, notes, tags, aliases, address and **every schema field value**. There is no per-field `searchable` flag: all text fields are searched. Matching ignores case, accents and punctuation, so `+33 6 12 34 56 78` finds `+33612345678`. Results show which field matched; clicking one selects the entity, opens its panel and centers the canvas on it.
 - Case export (JSON/CSV/report) adds a `props` column group and offers a
   **content mode** choice in the export dialog:
   - **Full** (default): every value as entered.
@@ -399,6 +399,17 @@ any of the three languages.
   `pan`, `iban`, bank `account_no`, `tax number`, `tech_apikey` values,
   `imsi`/`iccid`, wallet `seed` if ever added. Adjustable per subtype.
 - Graph node tooltips show the identifier prop under the label.
+
+### Duplicate and related hints
+
+Computed on the fly from the loaded entities (`client/src/lib/entityIndex.js`), nothing is stored.
+
+- A field is a **shared identity** when its validator is one of ip, email, phone, imei, iccid, iban, card, mac, wallet types, tx hash, hash, domain, url, onion, vin, plate, uuid, pgp, bic, what3words or plus code, or when it sets `match: '<type>'` explicitly (used for file hashes and LAPI plates). Equal values of the same type match across entity types: an IMEI on a phone and a technical IMEI, a MAC and a BSSID, a plate on a vehicle and on a LAPI read.
+- Any other `identifier` field (a handle, a registration number) only matches inside the same subtype.
+- Values are compared after the field's normalizers, ignoring case and punctuation, so `GB82 WEST...` equals `GB82WEST...`.
+- An empty identifier falls back to the node label, so cases written before the schema still match.
+- Same subtype: **possible duplicate**. Other subtype: **same value**. The panel lists up to five under the Specifics section with *Open* and *Link* buttons; *Link* creates a plain "related" link, and an existing link shows "Already linked". Viewers can open but not link.
+- Merging two duplicates is not implemented.
 
 ## Migration
 

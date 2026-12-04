@@ -159,6 +159,35 @@ describe('écran du graphe', () => {
     expect(conteneur.textContent).not.toContain('Sauvegarde auto');
   });
 
+  it('la recherche de la barre latérale retrouve aussi les entités du dossier', async () => {
+    const { default: OSINTMapper } = await import('../legacy/OSINTMapper.jsx');
+    await monter(<OSINTMapper caseId="c1" userName="moi" userRole="ANALYST"
+      onQuit={() => {}} collabMode={false} />);
+    const champ = [...conteneur.querySelectorAll('input')].find(i => i.placeholder === fr['graphe.rechercher']);
+    const saisir = async (v) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      await act(async () => { setter.call(champ, v); champ.dispatchEvent(new Event('input', { bubbles: true })); });
+    };
+    // Rien à chercher tant que le dossier est vide.
+    await saisir('adresse mac');
+    expect(conteneur.querySelector('[data-entity-hits]')).toBeNull();
+    // On ajoute une entité depuis la palette : le type que l'on vient de filtrer.
+    const categorie = [...conteneur.querySelectorAll('button')].find(b => b.textContent.includes(fr['graphe.entites']) === false && b.textContent.includes('Identifiant technique'));
+    await act(async () => { categorie.click(); });
+    const ligne = [...conteneur.querySelectorAll('[draggable="true"]')].find(d => d.textContent.includes('Adresse MAC'));
+    await act(async () => { ligne.click(); });
+    await saisir('adresse mac');
+    const bloc = conteneur.querySelector('[data-entity-hits]');
+    expect(bloc).not.toBeNull();
+    expect(bloc.textContent).toContain(fr['graphe.dansLeDossier']);
+    expect(bloc.textContent).toContain('Adresse MAC');
+    // Cliquer le résultat ouvre la fiche de l'entité.
+    await act(async () => { bloc.querySelector('div[style*="cursor: pointer"]').click(); });
+    expect(conteneur.textContent).toContain(fr['panneau.section.specifiques']);
+    await saisir('zzzzzz');
+    expect(conteneur.querySelector('[data-entity-hits]')).toBeNull();
+  });
+
   it('affiche la barre latérale traduite en anglais', async () => {
     const { default: OSINTMapper } = await import('../legacy/OSINTMapper.jsx');
     await monter(<OSINTMapper caseId="c1" userName="moi" userRole="ANALYST"

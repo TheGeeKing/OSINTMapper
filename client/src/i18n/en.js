@@ -1418,4 +1418,12 @@ export default {
   'champ.floor': 'Floor',
   'champ.access_notes': 'Access notes',
   'val.ip.format': 'Invalid IP address (IPv4 or IPv6)',
+  // ── Duplicate hints and case search (entityIndex.js) ───────────────────────
+  'graphe.dansLeDossier': 'In this case',
+  'panneau.valeursPartagees': 'Also found elsewhere in this case',
+  'panneau.doublon': 'Possible duplicate',
+  'panneau.memeValeur': 'Same value',
+  'panneau.voirEntite': 'Open',
+  'panneau.lierEntite': 'Link',
+  'panneau.dejaLie': 'Already linked',
 };
