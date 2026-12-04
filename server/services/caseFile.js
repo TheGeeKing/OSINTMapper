@@ -58,9 +58,15 @@ export async function saveCaseFile(caseId, data, opts = {}) {
   safeCaseId(caseId);
   const caseData = buildCaseData(data.meta, data.entities, data.links, data.stickers, data.postits, data.timeline);
 
+  // Chiffré sans mot de passe : surtout PAS de repli silencieux sur le clair.
+  // Le repli écrivait le graphe en JSON lisible ET supprimait le .enc existant.
+  if (opts.encrypted && !opts.password) {
+    throw new Error('Mot de passe requis pour écrire une enquête chiffrée');
+  }
+
   let content;
   let ext;
-  if (opts.encrypted && opts.password) {
+  if (opts.encrypted) {
     content = JSON.stringify(await encrypt(caseData, opts.password), null, 0);
     ext = '.enc';
   } else {
