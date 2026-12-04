@@ -158,9 +158,21 @@ router.delete('/:id', async (req, res) => {
   }
   const refus = await refuseSiDernierAdmin(req.params.id);
   if (refus) return res.status(400).json(refus);
-  // Remove case access first
+  // Les enquêtes que ce compte possédait passent à l'administrateur qui le
+  // supprime : retirer simplement ses accès les laissait SANS propriétaire,
+  // donc sans personne pour les supprimer, les partager ou les restaurer.
+  const possedees = await prisma.caseAccess.findMany({ where: { userId: req.params.id, role: 'OWNER' } });
+  for (const a of possedees) {
+    await prisma.caseAccess.upsert({
+      where: { caseId_userId: { caseId: a.caseId, userId: req.user.id } },
+      update: { role: 'OWNER' },
+      create: { caseId: a.caseId, userId: req.user.id, role: 'OWNER' },
+    });
+  }
   await prisma.caseAccess.deleteMany({ where: { userId: req.params.id } });
-  await prisma.user.update({ where: { id: req.params.id }, data: { active: false } });
+  // tokenVersion : ses sessions et sockets déjà ouvertes cessent d'être valides.
+  await prisma.user.update({ where: { id: req.params.id }, data: { active: false, tokenVersion: { increment: 1 } } });
+  revokeUserTickets(req.params.id);
   await prisma.auditLog.create({ data: { action: 'admin:user_delete', userId: req.user.id, details: req.params.id, ip: req.ip } });
   res.json({ ok: true });
 });
