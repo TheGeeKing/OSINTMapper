@@ -15,6 +15,9 @@ import { buildArchive, archiveFilename } from '../services/archive.js';
 import { closeYjsRoom, reconnectYjsUser } from '../ws/yjs.js';
 import { expulserDeLaSalle } from '../ws/custom.js';
 import { config } from '../config.js';
+import { getSessionKey, setSessionKey, clearSessionKeys } from '../services/sessionKeys.js';
+
+export { getSessionKey };
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -22,40 +25,6 @@ const prisma = new PrismaClient();
 const UPLOADS_DIR = path.join(config.dataDir, 'uploads');
 
 const ja = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : (s || []); } catch { return []; } };
-
-// Clés de déchiffrement gardées en mémoire : caseId → { userId → {password, expiresAt} }
-// Elles n'expiraient jamais - le mot de passe d'une enquête chiffrée restait en
-// RAM jusqu'au redémarrage, ce qui vide de son sens le chiffrement au repos.
-const sessionKeys = new Map();
-const SESSION_KEY_TTL_MS = 2 * 60 * 60 * 1000; // 2 h d'inactivité
-
-export function getSessionKey(caseId, userId) {
-  const entry = sessionKeys.get(caseId)?.get(userId);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    sessionKeys.get(caseId).delete(userId);
-    return null;
-  }
-  // Prolonge tant que l'utilisateur travaille sur l'enquête
-  entry.expiresAt = Date.now() + SESSION_KEY_TTL_MS;
-  return entry.password;
-}
-function setSessionKey(caseId, userId, password) {
-  if (!sessionKeys.has(caseId)) sessionKeys.set(caseId, new Map());
-  sessionKeys.get(caseId).set(userId, { password, expiresAt: Date.now() + SESSION_KEY_TTL_MS });
-}
-function clearSessionKeys(caseId) {
-  sessionKeys.delete(caseId);
-}
-
-// Balayage périodique : sans cela une clé jamais relue resterait en mémoire.
-setInterval(() => {
-  const now = Date.now();
-  for (const [caseId, users] of sessionKeys) {
-    for (const [userId, entry] of users) if (now > entry.expiresAt) users.delete(userId);
-    if (users.size === 0) sessionKeys.delete(caseId);
-  }
-}, 15 * 60 * 1000).unref();
 
 // Le déchiffrement est un point de brute-force : on limite les tentatives par IP.
 const unlockLimiter = rateLimit({
