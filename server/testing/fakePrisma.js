@@ -3,7 +3,7 @@
  * Les tests de routes passent par une vraie pile Express : seul le stockage est factice.
  */
 let seq = 0;
-export const db = { user: [], case: [], caseAccess: [], auditLog: [], invite: [], upload: [] };
+export const db = { caseSnapshot: [], user: [], case: [], caseAccess: [], auditLog: [], invite: [], upload: [] };
 export const reset = () => { for (const k of Object.keys(db)) db[k] = []; seq = 0; };
 
 function ok(row, cond) {
@@ -41,19 +41,25 @@ function withIncludes(name, row, include) {
   return out;
 }
 
+function sorted(rows, orderBy) {
+  if (!orderBy) return rows;
+  const [[k, dir]] = Object.entries(orderBy);
+  return [...rows].sort((a, b) => (dir === 'desc' ? -1 : 1) * (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0));
+}
+
 function table(name, defaults = () => ({})) {
   const t = () => db[name];
   return {
     findUnique: async ({ where, include }) => { const r = t().find(r => match(r, where)); return r ? withIncludes(name, { ...r }, include) : null; },
-    findFirst: async ({ where } = {}) => { const r = t().find(r => match(r, where)); return r ? { ...r } : null; },
-    findMany: async ({ where, skip = 0, take, select, include } = {}) => {
-      let r = t().filter(x => match(x, where)).slice(skip); if (take) r = r.slice(0, take);
+    findFirst: async ({ where, orderBy } = {}) => { const r = sorted(t().filter(r => match(r, where)), orderBy)[0]; return r ? { ...r } : null; },
+    findMany: async ({ where, skip = 0, take, select, include, orderBy } = {}) => {
+      let r = sorted(t().filter(x => match(x, where)), orderBy).slice(skip); if (take) r = r.slice(0, take);
       return r.map(x => include ? withIncludes(name, x, include) : select ? Object.fromEntries(Object.keys(select).filter(k => select[k] && k in x).map(k => [k, x[k]])) : { ...x });
     },
     count: async ({ where } = {}) => t().filter(r => match(r, where)).length,
     create: async ({ data }) => {
       const { access, ...rest } = data;
-      const row = { id: `id${++seq}`, createdAt: new Date(), ...defaults(), ...rest };
+      const row = { id: `id${++seq}`, createdAt: new Date(Date.now() + seq), ...defaults(), ...rest };
       t().push(row);
       if (access?.create) db.caseAccess.push({ id: `id${++seq}`, caseId: row.id, ...access.create });
       return row;
@@ -81,5 +87,6 @@ export class FakePrismaClient {
   auditLog = table('auditLog');
   invite = table('invite', () => ({ usedCount: 0, revokedAt: null }));
   upload = table('upload');
+  caseSnapshot = table('caseSnapshot');
 }
 export const prismaMock = () => ({ PrismaClient: FakePrismaClient });
