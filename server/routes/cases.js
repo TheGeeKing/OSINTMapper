@@ -46,8 +46,6 @@ router.use(requireAuth);
 function normaliserSettings(brut) {
   const s = (brut && typeof brut === 'object') ? brut : {};
   const out = {};
-  // Rôle attribué par défaut aux invitations de cette enquête.
-  if (['VIEWER', 'ANALYST'].includes(s.invitedRole)) out.invitedRole = s.invitedRole;
   // Plugins recommandés : ils seront proposés à l'ouverture, jamais imposés -
   // l'activation reste une préférence par utilisateur.
   if (Array.isArray(s.plugins)) {
