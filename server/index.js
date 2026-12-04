@@ -16,6 +16,7 @@ import authRoutes from './routes/auth.js';
 import usersRoutes from './routes/users.js';
 import casesRoutes, { getSessionKey } from './routes/cases.js';
 import pluginsRoutes from './routes/plugins.js';
+import { scheduleUploadSweep } from './services/uploadSweep.js';
 import { setupCustomWs } from './ws/custom.js';
 import { getRoomStats } from './ws/custom.js';
 import { setupYjsWs, getYjsStats, hasLiveRoom, flushAllRooms } from './ws/yjs.js';
@@ -376,6 +377,8 @@ import {
 // Racine des données : configurable par DATA_DIR (voir config.js).
 const UPLOADS_DIR = path.join(config.dataDir, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+// Pièces sans ligne en base (envoi interrompu, base restaurée) : balayage périodique.
+scheduleUploadSweep(prisma, UPLOADS_DIR);
 
 // Chaque pièce jointe appartient à une enquête : on sert le fichier seulement à
 // qui a accès à cette enquête. Auparavant express.static exposait tout le
