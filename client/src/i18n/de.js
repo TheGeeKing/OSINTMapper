@@ -62,6 +62,7 @@ export default {
   // ── Opening an investigation ──────────────────────────────────────────────
   'graph.chargement': 'Ermittlung wird geladen…',
   'graph.chiffree': 'Verschlüsselte Ermittlung',
+  'graph.chiffreeDescription': 'Diese Ermittlung ist durch AES-256-Verschlüsselung geschützt. Geben Sie das Passwort ein, um darauf zuzugreifen.',
   'graph.motDePasse': 'Verschlüsselungspasswort',
   'graph.deverrouiller': 'Entsperren',
   'graph.motDePasseIncorrect': 'Falsches Passwort',

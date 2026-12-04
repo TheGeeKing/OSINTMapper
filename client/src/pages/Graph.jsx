@@ -68,8 +68,7 @@ export default function Graph() {
           <div style={{ fontSize: 48, marginBottom: 12 }}>🔐</div>
           <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>{tr('graph.chiffree')}</h2>
           <p style={{ color: t.textSecondary, fontSize: 13, marginBottom: 20 }}>
-            Cette investigation est protégée par chiffrement AES-256.<br />
-            Entrez le mot de passe pour y accéder.
+            {tr('graph.chiffreeDescription')}
           </p>
           <input
             type="password" value={password}
