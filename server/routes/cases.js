@@ -525,7 +525,13 @@ router.delete('/:id/access/:userId', requireCaseAccess, requireCaseRole('OWNER')
 router.post('/:id/access', requireCaseAccess, requireCaseRole('OWNER'), async (req, res) => {
   // VIEWER par défaut : accorder l'écriture doit être un geste délibéré.
   const { userId, role = 'VIEWER' } = req.body || {};
-  if (!userId) return res.status(400).json({ code: 'user_id_required', error: 'userId required' });
+  if (!userId || typeof userId !== 'string') return res.status(400).json({ code: 'user_id_required', error: 'userId required' });
+  // Le propriétaire ne se rétrograde pas par cette route : l'upsert ci-dessous
+  // remplaçait son rôle OWNER, et l'enquête se retrouvait sans propriétaire.
+  const deja = await prisma.caseAccess.findUnique({ where: { caseId_userId: { caseId: req.params.id, userId } } });
+  if (deja?.role === 'OWNER') return res.status(409).json({ code: 'owner_not_removable', error: "Le rôle du propriétaire ne peut pas être modifié." });
+  const cible = await prisma.user.findUnique({ where: { id: userId } });
+  if (!cible || !cible.active) return res.status(404).json({ code: 'user_not_found', error: 'User not found' });
   // On n'autorise pas la création d'un second propriétaire par cette route
   const granted = ['ANALYST', 'VIEWER'].includes(role) ? role : 'VIEWER';
   await prisma.caseAccess.upsert({
