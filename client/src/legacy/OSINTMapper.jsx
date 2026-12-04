@@ -867,6 +867,9 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       body:JSON.stringify(metaOnly?{caseInfo,metaOnly:true}:{entities,links,stickers,postits,timeline,caseInfo,user:lobbyName}),
     }).then(r=>{
       if(r.ok){lastSaveHashRef.current=stateHash;setSaveStatus("saved");setTimeout(()=>setSaveStatus(s=>s==="saved"?"idle":s),2000);}
+      // 409 : une salle collaborative vient de s'ouvrir, le serveur enregistre
+      // le graphe lui-même. Ce n'est pas une erreur de sauvegarde.
+      else if(r.status===409){setSaveStatus("idle");}
       else{setSaveStatus("error");}
     }).catch(e=>{setSaveStatus("error");});
   },[activeRoom,entities,links,stickers,postits,timeline,caseInfo,lobbyName,stateHash,serverUrl,collab.connected,canEdit,isViewer]);
