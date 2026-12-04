@@ -88,8 +88,8 @@ router.post('/', requireRole('ADMIN'), async (req, res) => {
     const { manifest, code, docs } = req.body || {};
     if (!manifest || typeof manifest !== 'object') return res.status(400).json({ code: 'manifest_required', error: 'manifest requis' });
     if (typeof code !== 'string' || !code.trim()) return res.status(400).json({ code: 'code_required', error: 'code requis' });
-    if (!ID_RE.test(manifest.id || '')) return res.status(400).json({ code: 'bad_plugin_id', error: 'id invalide (kebab-case)' });
-    if (!manifest.name) return res.status(400).json({ code: 'name_required', error: 'name requis' });
+    if (typeof manifest.id !== 'string' || !ID_RE.test(manifest.id)) return res.status(400).json({ code: 'bad_plugin_id', error: 'id invalide (kebab-case)' });
+    if (typeof manifest.name !== 'string' || !manifest.name) return res.status(400).json({ code: 'name_required', error: 'name requis' });
 
     // Rejeter tôt un SDK incompatible : sinon le plugin est stocké, apparaît
     // dans la liste, et n'échoue qu'au chargement chez chaque utilisateur.
