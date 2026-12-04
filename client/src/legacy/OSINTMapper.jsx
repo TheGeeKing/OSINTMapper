@@ -1139,15 +1139,17 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   if(collab.syncError){return(
     <div style={{width:"100vw",height:"100vh",background:t.bg,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",color:t.text}}>
       <div style={{background:t.surface,border:"1px solid #f59e0b",borderRadius:16,padding:48,width:440,textAlign:"center",boxShadow:`0 24px 64px ${t.shadow}`}}>
-        <div style={{fontSize:48,marginBottom:16}}>{collab.syncError==="unauthorized"?"🔑":"🔒"}</div>
-        <h2 style={{fontSize:20,fontWeight:700,margin:"0 0 8px"}}>{collab.syncError==="unauthorized"?"Session expirée":"Accès refusé"}</h2>
+        <div style={{fontSize:48,marginBottom:16}}>{collab.syncError==="unauthorized"?"🔑":collab.syncError==="needs_unlock"?"🔐":"🔒"}</div>
+        <h2 style={{fontSize:20,fontWeight:700,margin:"0 0 8px"}}>{collab.syncError==="unauthorized"?"Session expirée":collab.syncError==="needs_unlock"?tr("collab.needsUnlockTitle"):"Accès refusé"}</h2>
         <p style={{color:t.textMuted,fontSize:13,lineHeight:1.6}}>
           {collab.syncError==="unauthorized"
             ? "Votre session n'est plus valide. Reconnectez-vous pour reprendre la collaboration."
+            : collab.syncError==="needs_unlock"
+            ? tr("collab.needsUnlockBody")
             : "Vous n'avez pas accès à cette enquête. Demandez un lien d'invitation à son propriétaire."}
         </p>
-        <button onClick={()=>{if(collab.syncError==="unauthorized"){clearSession();window.location.href="/login";}else{window.location.href="/dashboard";}}} style={{marginTop:20,padding:"10px 24px",background:t.accent,border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:600,cursor:"pointer"}}>
-          {collab.syncError==="unauthorized"?"Se reconnecter":"Retour au tableau de bord"}
+        <button onClick={()=>{if(collab.syncError==="unauthorized"){clearSession();window.location.href="/login";}else if(collab.syncError==="needs_unlock"){window.location.reload();}else{window.location.href="/dashboard";}}} style={{marginTop:20,padding:"10px 24px",background:t.accent,border:"none",borderRadius:8,color:"#fff",fontSize:14,fontWeight:600,cursor:"pointer"}}>
+          {collab.syncError==="unauthorized"?"Se reconnecter":collab.syncError==="needs_unlock"?tr("collab.reload"):"Retour au tableau de bord"}
         </button>
       </div>
     </div>
