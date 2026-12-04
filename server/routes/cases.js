@@ -139,25 +139,29 @@ router.get('/:id', requireCaseAccess, async (req, res) => {
     let data = null;
     const fileInfo = getCaseFileInfo(c.id);
 
-    if (fileInfo.exists) {
-      if (c.encrypted) {
-        const password = getSessionKey(c.id, req.user.id);
-        if (!password) {
-          return res.json({
-            id: c.id, title: c.title, description: c.description,
-            tags: ja(c.tags), status: c.status, encrypted: true,
-            needsUnlock: true,
-            collaborators: c.access.map(a => ({ ...a.user, role: a.role })),
-          });
-        }
+    // Le verrou dépend de la base, pas de la présence du fichier : une enquête
+    // chiffrée dont le fichier manque (volume non monté, copie partielle) était
+    // servie vide sans demander le mot de passe, alors que la salle collaborative
+    // exige la clé - d'où un « déverrouillage requis » impossible à lever.
+    if (c.encrypted) {
+      const password = getSessionKey(c.id, req.user.id);
+      if (!password) {
+        return res.json({
+          id: c.id, title: c.title, description: c.description,
+          tags: ja(c.tags), status: c.status, encrypted: true,
+          needsUnlock: true,
+          collaborators: c.access.map(a => ({ ...a.user, role: a.role })),
+        });
+      }
+      if (fileInfo.exists) {
         try {
           data = await loadCaseFile(c.id, password);
         } catch (e) {
           return res.status(403).json({ error: e.message });
         }
-      } else {
-        data = await loadCaseFile(c.id);
       }
+    } else if (fileInfo.exists) {
+      data = await loadCaseFile(c.id);
     }
 
     res.json({
