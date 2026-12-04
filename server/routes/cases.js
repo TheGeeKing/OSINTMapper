@@ -328,10 +328,33 @@ router.post('/:id/snapshots/:snapId/restore', requireCaseAccess, requireCaseRole
 router.put('/:id', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, requireCaseRole('OWNER', 'ANALYST'), async (req, res) => {
   const { title, description, tags, status } = req.body || {};
   const data = {};
-  if (title !== undefined) data.title = title;
-  if (description !== undefined) data.description = description;
-  if (tags !== undefined) data.tags = JSON.stringify(tags);
-  if (status !== undefined) data.status = status;
+  if (title !== undefined) {
+    if (typeof title !== 'string' || !title.trim() || title.length > 200) {
+      return res.status(400).json({ code: 'title_required', error: 'Title required' });
+    }
+    data.title = title.trim();
+  }
+  if (description !== undefined) {
+    if (typeof description !== 'string' || description.length > 10000) {
+      return res.status(400).json({ code: 'bad_description', error: 'Invalid description' });
+    }
+    data.description = description;
+  }
+  if (tags !== undefined) {
+    if (!Array.isArray(tags) || tags.length > 50 || tags.some(t => typeof t !== 'string' || t.length > 50)) {
+      return res.status(400).json({ code: 'bad_tags', error: 'Invalid tags' });
+    }
+    data.tags = JSON.stringify(tags);
+  }
+  // Seuls ces statuts sont réglables ici : DELETED passe exclusivement par
+  // DELETE (réservé au propriétaire), qui nettoie aussi fichiers et instantanés.
+  // Un analyste pouvait auparavant « supprimer » l'enquête par un simple PUT.
+  if (status !== undefined) {
+    if (!['ACTIVE', 'ARCHIVED'].includes(status)) {
+      return res.status(400).json({ code: 'bad_status', error: 'Invalid status' });
+    }
+    data.status = status;
+  }
   await prisma.case.update({ where: { id: req.params.id }, data });
   res.json({ ok: true });
 });
