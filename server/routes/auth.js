@@ -49,7 +49,7 @@ const DUMMY_HASH = hashPassword(crypto.randomBytes(32).toString('hex')); // prom
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body || {};
-    if (!username || !password) return res.status(400).json({ code: 'missing_credentials', error: 'Missing credentials' });
+    if (!username || !password || typeof username !== 'string' || typeof password !== 'string') return res.status(400).json({ code: 'missing_credentials', error: 'Missing credentials' });
 
     const user = await prisma.user.findUnique({ where: { username, active: true } });
 
@@ -108,7 +108,7 @@ router.get('/me', requireAuth, (req, res) => {
 router.post('/password', requireAuth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
-    if (!currentPassword || !newPassword) return res.status(400).json({ code: 'missing_fields', error: 'Missing fields' });
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) return res.status(400).json({ code: 'missing_fields', error: 'Missing fields' });
     // 6 caractères se cassent hors ligne en quelques minutes. Sur une
     // application d'enquête accessible depuis internet, le mot de passe est la
     // seule barrière devant les données : 12 minimum.

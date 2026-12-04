@@ -76,6 +76,7 @@ router.post('/', async (req, res) => {
   try {
     const { username, password, displayName, email, role } = req.body || {};
     if (!username || !password) return res.status(400).json({ code: 'credentials_required', error: 'Username and password required' });
+    if (typeof username !== 'string' || typeof password !== 'string') return res.status(400).json({ code: 'credentials_required', error: 'Username and password required' });
     if (username.length < 3) return res.status(400).json({ code: 'username_too_short', error: 'Username too short (min 3)' });
     if (password.length < MIN_PASSWORD_LENGTH)
       return res.status(400).json({ code: 'password_too_short', error: `Mot de passe trop court (min ${MIN_PASSWORD_LENGTH})` });
@@ -140,7 +141,7 @@ router.put('/:id/toggle', async (req, res) => {
 // PUT /api/users/:id/password - admin resets password
 router.put('/:id/password', async (req, res) => {
   const { password } = req.body || {};
-  if (!password || password.length < MIN_PASSWORD_LENGTH)
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH)
     return res.status(400).json({ code: 'password_too_short', error: `Mot de passe trop court (min ${MIN_PASSWORD_LENGTH})` });
   const hash = await hashPassword(password);
   await prisma.user.update({ where: { id: req.params.id }, data: { passwordHash: hash, tokenVersion: { increment: 1 } } });
@@ -219,7 +220,7 @@ router.get('/stats', async (req, res) => {
 router.get('/audit', async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(100, parseInt(req.query.limit) || 50);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 50));
     const skip = (page - 1) * limit;
 
     const [logs, total] = await Promise.all([
