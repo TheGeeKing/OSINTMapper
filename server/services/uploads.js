@@ -202,5 +202,7 @@ export function parseDataUri(data) {
 }
 
 export function isInlineExt(ext) {
-  return IMAGE_EXTS.includes(ext) || ext === 'pdf';
+  // Les PDF sont téléchargés, jamais affichés : le lecteur PDF du navigateur
+  // exécute du JavaScript embarqué dans un document fourni par un tiers.
+  return IMAGE_EXTS.includes(ext);
 }
