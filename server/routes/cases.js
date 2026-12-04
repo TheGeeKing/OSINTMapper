@@ -309,6 +309,13 @@ router.post('/:id/snapshots/:snapId/restore', requireCaseAccess, requireCaseRole
     const caseId = req.params.id;
     const snap = await restoreSnapshot(caseId, req.params.snapId, req.user.id);
 
+    // L'instantané peut être chiffré alors que l'enquête ne l'est plus (ou
+    // l'inverse) : sans aligner l'indicateur, le fichier restauré devenait
+    // illisible (ou s'ouvrait sans mot de passe), et les clés en mémoire ne
+    // correspondaient plus.
+    await prisma.case.update({ where: { id: caseId }, data: { encrypted: snap.ext === 'enc' } });
+    clearSessionKeys(caseId);
+
     // Le fichier est restauré, mais le document Yjs en mémoire contient encore
     // l'ancien état et le réécrirait dans la seconde. On ferme la salle : les
     // clients se reconnectent sur une salle vide, qui repart du fichier.

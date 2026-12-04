@@ -167,19 +167,27 @@ export async function restoreSnapshot(caseId, snapId, userId) {
   const src = snapPath(caseId, snap.id, snap.ext);
   if (!fs.existsSync(src)) throw new Error('Fichier de sauvegarde manquant');
 
-  await createSnapshot(caseId, {
-    userId,
-    auto: false,
-    label: `Avant restauration du ${new Date(snap.createdAt).toLocaleString('fr-FR')}`,
-  });
-
-  // L'extension peut changer (une enquête a pu être chiffrée depuis) : on écrit
-  // la nouvelle et on retire l'ancienne, comme le fait saveCaseFile.
   const destPath = path.join(CASES_DIR, `${caseId}.${snap.ext}`);
   const otherPath = path.join(CASES_DIR, `${caseId}.${snap.ext === 'enc' ? 'json' : 'enc'}`);
   const tmpPath = `${destPath}.tmp`;
 
+  // On copie la source AVANT de prendre l'instantané de sécurité : celui-ci
+  // déclenche un élagage qui peut supprimer le point qu'on s'apprête à
+  // restaurer (quota de points manuels atteint, source la plus ancienne).
   fs.copyFileSync(src, tmpPath);
+  try {
+    await createSnapshot(caseId, {
+      userId,
+      auto: false,
+      label: `Avant restauration du ${new Date(snap.createdAt).toLocaleString('fr-FR')}`,
+    });
+  } catch (e) {
+    try { fs.unlinkSync(tmpPath); } catch {}
+    throw e;
+  }
+
+  // L'extension peut changer (une enquête a pu être chiffrée depuis) : on écrit
+  // la nouvelle et on retire l'ancienne, comme le fait saveCaseFile.
   fs.renameSync(tmpPath, destPath); // atomique
   if (fs.existsSync(otherPath)) { try { fs.unlinkSync(otherPath); } catch {} }
 
