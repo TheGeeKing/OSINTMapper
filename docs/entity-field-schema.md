@@ -66,8 +66,8 @@ plate…). Effects:
 
 - **Label sync**: if the entity's `label` is empty or still equals the previous
   identifier value, it follows the identifier. Once the user edits the label by
-  **As built:** no flag is stored. The label follows while it is empty, still the type's default name, or equal to the identifier's previous value; any other label is treated as hand-written and left alone. Only editing the identifier in the panel triggers it (not imports or old cases).
   hand it stops following.
+  **As built:** no flag is stored. The label follows while it is empty, still the type's default name, or equal to the identifier's previous value; any other label is treated as hand-written and left alone. Only editing the identifier in the panel triggers it (not imports or old cases).
 - **Dedupe**: same subtype + same normalized identifier → "possible duplicate"
   hint, offer to merge or link as `same_as`.
 - **Auto-link hints**: two entities of different types sharing an identifier
