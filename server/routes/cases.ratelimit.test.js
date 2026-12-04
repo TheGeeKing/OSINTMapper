@@ -1,0 +1,27 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-rl-'));
+process.env.DATA_DIR = tmp;
+vi.mock('@prisma/client', async () => (await import('../testing/fakePrisma.js')).prismaMock());
+vi.mock('../ws/yjs.js', () => ({ closeYjsRoom: () => 0, reconnectYjsUser: () => 0, resumeRoom: async () => true }));
+vi.mock('../ws/custom.js', () => ({ expulserDeLaSalle: () => 0 }));
+const { reset } = await import('../testing/fakePrisma.js');
+const { serve, addUser, addCase } = await import('../testing/http.js');
+const router = (await import('./cases.js')).default;
+
+let s;
+beforeAll(async () => { s = await serve('/api/cases', router); });
+afterAll(async () => { await s.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+beforeEach(reset);
+
+describe('limitation des tentatives de déverrouillage', () => {
+  it('répond 429 après 20 essais', async () => {
+    const owner = addUser(); const c = addCase(owner.id, { encrypted: true });
+    let last;
+    for (let i = 0; i < 25; i++) last = await s.call('POST', `/api/cases/${c.id}/unlock`, { as: owner, body: { password: 'faux' } });
+    expect(last.status).toBe(429);
+  });
+});

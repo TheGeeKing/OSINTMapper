@@ -14,6 +14,9 @@ vi.mock('../ws/yjs.js', () => ({
   reconnectYjsUser: () => 0,
   resumeRoom: async (...a) => { ws.resumed.push(a); return true; },
 }));
+// Le limiteur a son propre fichier de test (cases.ratelimit.test.js) : partagé, il
+// épuiserait le quota de l'IP de test pour tous les autres.
+vi.mock('express-rate-limit', () => ({ default: () => (req, res, next) => next() }));
 vi.mock('../ws/custom.js', () => ({ expulserDeLaSalle: () => 0 }));
 
 const { db, reset } = await import('../testing/fakePrisma.js');
@@ -114,10 +117,23 @@ describe('enquête chiffrée : unlock, save, get', () => {
     expect((await s.call('POST', url('/save'), { as: owner, body: { entities: [] } })).status).toBe(403);
     expect((await cf.loadCaseFile(c.id, PW)).entities).toHaveLength(2);
   });
-  it('limite les tentatives de déverrouillage (rate limit)', async () => {
-    let last;
-    for (let i = 0; i < 25; i++) last = await s.call('POST', url('/unlock'), { as: owner, body: { password: 'faux' } });
-    expect(last.status).toBe(429);
+});
+
+describe('unlock : fichier absent', () => {
+  beforeEach(() => { c.encrypted = true; });
+  it('refuse (409 case_file_missing), même avec un mot de passe, sans poser de clé', async () => {
+    const r = await s.call('POST', url('/unlock'), { as: owner, body: { password: PW, confirmPassword: PW } });
+    expect(r.status).toBe(409); expect(r.body.code).toBe('case_file_missing');
+    expect(getSessionKey(c.id, owner.id)).toBeNull();
+    expect(ws.resumed).toHaveLength(0);
+  });
+  it('ne crée aucun fichier', async () => {
+    await s.call('POST', url('/unlock'), { as: owner, body: { password: PW } });
+    expect(fs.readdirSync(CASES)).toEqual([]);
+  });
+  it('un fichier restauré se déverrouille de nouveau', async () => {
+    await cf.saveCaseFile(c.id, { entities: ent(1) }, { encrypted: true, password: PW });
+    expect((await s.call('POST', url('/unlock'), { as: owner, body: { password: PW } })).status).toBe(200);
   });
 });
 

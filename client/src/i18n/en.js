@@ -458,6 +458,7 @@ export default {
   'erreurs.not_member': 'This account is not a member of this investigation.',
   'erreurs.owner_not_removable': 'The owner cannot be removed from their investigation.',
   'erreurs.password_required': 'Password required.',
+  'erreurs.case_file_missing': "This investigation's file is missing on the server. Restore it from a backup or snapshot.",
   'erreurs.password_required_encrypted': 'Password required for an encrypted investigation.',
   'erreurs.password_too_short': 'The password must be at least {n} characters.',
   'erreurs.password_too_short_encryption': 'The encryption password must be at least {n} characters.',

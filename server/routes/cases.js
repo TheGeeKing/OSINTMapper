@@ -187,6 +187,14 @@ router.post('/:id/unlock', requireCaseAccess, unlockLimiter, async (req, res) =>
     const c = req.case;
     if (!c.encrypted) return res.status(400).json({ code: 'case_not_encrypted', error: 'Case not encrypted' });
 
+    // Fichier absent (volume non monté, suppression) : il n'y a rien à
+    // déchiffrer, donc rien contre quoi vérifier le mot de passe - et l'accepter
+    // ferait chiffrer la prochaine écriture avec une saisie non vérifiée. On
+    // refuse : le fichier se restaure, il ne se recrée pas.
+    if (!getCaseFileInfo(c.id).exists) {
+      return res.status(409).json({ code: 'case_file_missing', error: "Le fichier de cette enquête est introuvable sur le serveur. Restaurez-le depuis une sauvegarde ou un instantané." });
+    }
+
     // Try to decrypt - throws on wrong password
     const data = await loadCaseFile(c.id, password);
     setSessionKey(c.id, req.user.id, password);

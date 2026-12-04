@@ -472,6 +472,7 @@ export default {
   'erreurs.not_member': 'Ce compte n\'est pas membre de cette enquête.',
   'erreurs.owner_not_removable': 'Le propriétaire ne peut pas être retiré de son enquête.',
   'erreurs.password_required': 'Mot de passe requis.',
+  'erreurs.case_file_missing': 'Le fichier de cette enquête est introuvable sur le serveur. Restaurez-le depuis une sauvegarde ou un instantané.',
   'erreurs.password_required_encrypted': 'Mot de passe requis pour une enquête chiffrée.',
   'erreurs.password_too_short': 'Le mot de passe doit faire au moins {n} caractères.',
   'erreurs.password_too_short_encryption': 'Le mot de passe de chiffrement doit faire au moins {n} caractères.',

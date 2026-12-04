@@ -458,6 +458,7 @@ export default {
   'erreurs.not_member': 'Dieses Konto ist kein Mitglied dieser Ermittlung.',
   'erreurs.owner_not_removable': 'Der Eigentümer kann nicht aus seiner Ermittlung entfernt werden.',
   'erreurs.password_required': 'Passwort erforderlich.',
+  'erreurs.case_file_missing': 'Die Datei dieser Ermittlung fehlt auf dem Server. Aus einer Sicherung oder einem Snapshot wiederherstellen.',
   'erreurs.password_required_encrypted': 'Passwort für eine verschlüsselte Ermittlung erforderlich.',
   'erreurs.password_too_short': 'Das Passwort muss mindestens {n} Zeichen lang sein.',
   'erreurs.password_too_short_encryption': 'Das Verschlüsselungspasswort muss mindestens {n} Zeichen lang sein.',
