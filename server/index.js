@@ -98,8 +98,6 @@ app.use(cors({
   origin: config.isProd ? (process.env.CORS_ORIGIN || false) : true,
   credentials: true,
 }));
-// 35 Mo : data-URI base64 d'un fichier jusqu'à 25 Mo (~4/3) + marge JSON.
-app.use(express.json({ limit: '35mb' }));
 app.use(cookieParser());
 
 /**
@@ -152,6 +150,34 @@ const uploadLimiter = rateLimit({
 const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 600, message: { code: 'too_many_requests', error: 'Trop de requêtes' } });
 
 app.use('/api/', apiLimiter);
+
+/**
+ * Corps JSON : plafond par route, et gros corps réservés aux utilisateurs
+ * authentifiés.
+ *
+ * Un seul parseur à 35 Mo était monté AVANT le limiteur et AVANT toute
+ * authentification : n'importe qui pouvait faire tamponner 35 Mo en mémoire à
+ * chaque requête, sur n'importe quelle route. Seules la sauvegarde, l'import
+ * et le dépôt de pièces jointes (data-URI base64 d'un fichier jusqu'à 25 Mo,
+ * ~4/3 + marge JSON) ont besoin de gros corps.
+ */
+const jsonDefault = express.json({ limit: '1mb' });
+const jsonPlugins = express.json({ limit: '4mb' });
+const jsonLarge = express.json({ limit: '35mb' });
+const GROS_CORPS = [
+  /^\/api\/save\/[^/]+$/,
+  /^\/api\/upload$/,
+  /^\/api\/cases\/import$/,
+  /^\/api\/cases\/[^/]+\/save$/,
+];
+app.use('/api/', (req, res, next) => {
+  if (req.path.startsWith('/plugins')) return jsonPlugins(req, res, next);
+  if (GROS_CORPS.some(re => re.test(req.originalUrl.split('?')[0]))) {
+    // Authentifié d'abord : la route refera sa propre vérification.
+    return requireAuthMw(req, res, (err) => (err ? next(err) : jsonLarge(req, res, next)));
+  }
+  return jsonDefault(req, res, next);
+});
 
 // ═══ API ROUTES ═══
 app.use('/api/auth/login', loginLimiter);
@@ -458,8 +484,12 @@ process.on('unhandledRejection', (reason) => {
 });
 
 app.use((err, req, res, next) => {
-  console.error('Unhandled:', err.message);
   if (res.headersSent) return next(err);
+  // Erreurs du parseur de corps (JSON invalide, corps trop gros) : c'est la
+  // faute du client, pas du serveur.
+  if (err.type === 'entity.too.large') return res.status(413).json({ code: 'payload_too_large', error: 'Payload too large' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ code: 'bad_json', error: 'Invalid JSON' });
+  console.error('Unhandled:', err.message);
   res.status(500).json({ code: 'server_error', error: 'Internal server error' });
 });
 

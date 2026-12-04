@@ -472,6 +472,8 @@ export default {
   'erreurs.bad_description': 'Invalid description.',
   'erreurs.bad_tags': 'Invalid tags.',
   'erreurs.bad_status': 'Invalid status.',
+  'erreurs.payload_too_large': 'Payload too large.',
+  'erreurs.bad_json': 'Invalid JSON.',
   'erreurs.title_required': 'Title required.',
   'erreurs.too_many_attempts': 'Too many attempts. Try again later.',
   'erreurs.too_many_logins': 'Too many sign-in attempts. Try again in 15 minutes.',
