@@ -275,7 +275,10 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (!alive) return;
-        const d = data || {};
+        // Échec de chargement : on le signale au lieu de fabriquer un état vide,
+        // sans quoi l'autosave écraserait l'enquête réelle.
+        if (!data) { setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {}, loadFailed: true }); return; }
+        const d = data;
         // En solo le rôle vient de la réponse HTTP : sans socket, il n'y a pas
         // de custom:init pour l'apporter.
         if (d.role) setCollabRole(d.role === 'VIEWER' ? 'viewer' : 'editor');
@@ -298,7 +301,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
           caseInfo: d.meta || {},
         });
       })
-      .catch(() => { if (alive) setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {} }); });
+      .catch(() => { if (alive) setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {}, loadFailed: true }); });
     return () => { alive = false; };
   }, [collabMode, roomId, doc, apiBase]);
 
@@ -371,7 +374,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
           fetch(`${apiBase}/api/yjs-state/${roomId}`, { credentials: 'include' })
             .then(r => r.ok ? r.json() : null)
             .then(data => {
-              if (!data) { setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {} }); return; }
+              if (!data) { setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {}, loadFailed: true }); return; }
               doc.transact(() => {
                 if (data.entities) for (const [id, ent] of Object.entries(data.entities)) entMap.set(id, toYItem(ent));
                 if (data.links) for (const [id, lk] of Object.entries(data.links)) linkMap.set(id, toYItem(lk));
@@ -388,7 +391,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
                 caseInfo: data.meta || {},
               });
             })
-            .catch(() => setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {} }));
+            .catch(() => setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {}, loadFailed: true }));
         } else {
           // Session déjà initialisée par un autre client : on adopte l'état
           // partagé tel quel, même s'il est vide (suppressions légitimes).

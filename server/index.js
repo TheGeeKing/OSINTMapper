@@ -215,10 +215,19 @@ app.get('/api/yjs-state/:caseId', requireAuthMw, requireCaseAccess, async (req, 
     const info = getCaseFileInfo(caseId);
     if (!info.exists) return res.json({ entities: {}, links: {}, stickers: {}, postits: {}, meta: {}, role });
 
-    // For encrypted cases, skip - the client will use /unlock instead
-    if (c.encrypted) return res.json({ entities: {}, links: {}, stickers: {}, postits: {}, meta: { title: c.title, encrypted: true }, role });
+    // Enquête chiffrée : on ne renvoie JAMAIS un état vide à la place des
+    // données. Le client l'enregistrait comme état initial puis l'autosave
+    // l'écrivait par-dessus le fichier chiffré - perte totale de l'enquête.
+    // Sans clé de session : 403, le client doit d'abord déverrouiller.
+    let password = null;
+    if (c.encrypted) {
+      password = getSessionKey(caseId, req.user.id);
+      if (!password) {
+        return res.status(403).json({ code: 'needs_unlock', error: 'Enquête chiffrée : déverrouillage requis.' });
+      }
+    }
 
-    const data = await loadCaseFile(caseId);
+    const data = await loadCaseFile(caseId, password);
     if (!data) return res.json({ entities: {}, links: {}, stickers: {}, postits: {}, meta: {}, role });
 
     res.json({

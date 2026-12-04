@@ -895,7 +895,9 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   useEffect(()=>{
     if(!collab.initialState)return;
     const s=collab.initialState;
-    
+    // Chargement en échec : surtout ne pas autoriser l'autosave, il écraserait
+    // l'enquête réelle avec un état vide.
+    if(s.loadFailed)return;
     if(s.caseInfo?.title){setCaseInfo(ci=>({...ci,...s.caseInfo}));setCaseCreated(true);}
     if(s.entities?.length||s.links?.length||s.stickers?.length||s.postits?.length){
       setEntities(s.entities||[]);setLinks(s.links||[]);setStickers(s.stickers||[]);setPostits(s.postits||[]);

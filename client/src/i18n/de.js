@@ -467,6 +467,7 @@ export default {
   'erreurs.self_demote': 'Sie können sich nicht selbst die Administratorrechte entziehen.',
   'erreurs.server_error': 'Serverfehler. Bitte erneut versuchen.',
   'erreurs.session_expired': 'Sitzung abgelaufen. Entsperren Sie die Ermittlung erneut.',
+  'erreurs.needs_unlock': 'Verschlüsselte Ermittlung: Entsperrung erforderlich.',
   'erreurs.signup_disabled': 'Registrierung deaktiviert. Wenden Sie sich an die Administration.',
   'erreurs.title_required': 'Titel erforderlich.',
   'erreurs.too_many_attempts': 'Zu viele Versuche. Bitte später erneut versuchen.',

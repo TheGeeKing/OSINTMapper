@@ -481,6 +481,7 @@ export default {
   'erreurs.self_demote': 'Vous ne pouvez pas retirer vos propres droits d\'administration.',
   'erreurs.server_error': 'Erreur du serveur. Réessayez.',
   'erreurs.session_expired': 'Session expirée. Déverrouillez à nouveau l\'enquête.',
+  'erreurs.needs_unlock': 'Enquête chiffrée : déverrouillage requis.',
   'erreurs.signup_disabled': 'Inscription désactivée. Contactez l\'administrateur.',
   'erreurs.title_required': 'Titre requis.',
   'erreurs.too_many_attempts': 'Trop de tentatives. Réessayez plus tard.',

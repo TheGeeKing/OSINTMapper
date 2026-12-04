@@ -467,6 +467,7 @@ export default {
   'erreurs.self_demote': 'You cannot remove your own administrator rights.',
   'erreurs.server_error': 'Server error. Please try again.',
   'erreurs.session_expired': 'Session expired. Unlock the investigation again.',
+  'erreurs.needs_unlock': 'Encrypted investigation: unlock required.',
   'erreurs.signup_disabled': 'Sign-up is disabled. Contact your administrator.',
   'erreurs.title_required': 'Title required.',
   'erreurs.too_many_attempts': 'Too many attempts. Try again later.',
