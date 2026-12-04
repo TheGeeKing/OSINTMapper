@@ -18,7 +18,7 @@ import casesRoutes, { getSessionKey } from './routes/cases.js';
 import pluginsRoutes from './routes/plugins.js';
 import { setupCustomWs } from './ws/custom.js';
 import { getRoomStats } from './ws/custom.js';
-import { setupYjsWs, getYjsStats } from './ws/yjs.js';
+import { setupYjsWs, getYjsStats, hasLiveRoom, flushAllRooms } from './ws/yjs.js';
 import { requireAuth as requireAuthMw } from './middleware/auth.js';
 import { requireCaseAccess, requireCaseRole, resolveCaseRole } from './middleware/caseAccess.js';
 
@@ -221,6 +221,20 @@ app.post('/api/save/:caseId', requireAuthMw, requireCaseAccess, requireCaseRole(
     // il était ignoré, donc ces modifications étaient silencieusement perdues.
     const title = caseInfo?.title?.trim() || c.title;
     const description = caseInfo?.description ?? c.description;
+
+    // Salle collaborative ouverte : le SERVEUR détient le graphe et l'écrit
+    // lui-même. Une sauvegarde HTTP du graphe viendrait l'écraser avec l'état
+    // (éventuellement périmé) d'un seul client. Seul le titre/la description,
+    // qui vivent en base, sont acceptés.
+    if (req.body.metaOnly || hasLiveRoom(caseId)) {
+      if (!req.body.metaOnly) {
+        return res.status(409).json({ code: 'room_live', error: 'Session collaborative ouverte : le graphe est enregistré par le serveur.' });
+      }
+      if (title !== c.title || description !== c.description) {
+        await prisma.case.update({ where: { id: caseId }, data: { title, description, updatedAt: new Date() } });
+      }
+      return res.json({ ok: true, ts: Date.now() });
+    }
 
     await saveCaseFile(caseId, {
       meta: { title, description },
@@ -503,6 +517,20 @@ app.use((err, req, res, next) => {
   console.error('Unhandled:', err.message);
   res.status(500).json({ code: 'server_error', error: 'Internal server error' });
 });
+
+// Arrêt propre : les modifications Yjs des dernières secondes ne sont pas encore
+// écrites (délai de regroupement) - les perdre à chaque redéploiement serait
+// précisément le défaut qu'on vient de corriger.
+let arretEnCours = false;
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    if (arretEnCours) return;
+    arretEnCours = true;
+    console.log(`  ${sig} : écriture des salles ouvertes…`);
+    await flushAllRooms().catch(() => {});
+    process.exit(0);
+  });
+}
 
 httpServer.listen(config.port, config.host, () => {
   console.log(`\n  🔐 OSINTMapper v0.1`);

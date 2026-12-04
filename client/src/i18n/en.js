@@ -474,6 +474,7 @@ export default {
   'erreurs.bad_tags': 'Invalid tags.',
   'erreurs.bad_status': 'Invalid status.',
   'erreurs.bad_json': 'Invalid JSON.',
+  'erreurs.room_live': 'Collaborative session open: the server saves the graph.',
   'erreurs.title_required': 'Title required.',
   'erreurs.too_many_attempts': 'Too many attempts. Try again later.',
   'erreurs.too_many_logins': 'Too many sign-in attempts. Try again in 15 minutes.',

@@ -488,6 +488,7 @@ export default {
   'erreurs.bad_tags': 'Étiquettes invalides.',
   'erreurs.bad_status': 'Statut invalide.',
   'erreurs.bad_json': 'JSON invalide.',
+  'erreurs.room_live': 'Session collaborative ouverte : le serveur enregistre le graphe.',
   'erreurs.title_required': 'Titre requis.',
   'erreurs.too_many_attempts': 'Trop de tentatives. Réessayez plus tard.',
   'erreurs.too_many_logins': 'Trop de tentatives de connexion. Réessayez dans 15 minutes.',

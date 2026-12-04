@@ -1,0 +1,89 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const Y = require('yjs');
+
+const etat = vi.hoisted(() => ({ cas: null, fichier: null, ecrits: [], cle: null }));
+
+vi.mock('@prisma/client', () => ({
+  PrismaClient: class {
+    case = {
+      findUnique: async () => etat.cas,
+      update: async () => ({}),
+    };
+  },
+}));
+vi.mock('./caseFile.js', () => ({
+  getCaseFileInfo: () => ({ exists: !!etat.fichier }),
+  loadCaseFile: async () => etat.fichier,
+  saveCaseFile: async (id, data, opts) => { etat.ecrits.push({ data, opts }); },
+}));
+vi.mock('./sessionKeys.js', () => ({ getSessionKey: () => etat.cle }));
+vi.mock('./snapshots.js', () => ({ maybeAutoSnapshot: () => {} }));
+
+const { ensureSeeded, flush, abandon, NeedsUnlockError, serialiser } = await import('./yjsPersistence.js');
+
+beforeEach(() => {
+  etat.cas = { id: 'c1', title: 'T', description: 'D', encrypted: false, status: 'ACTIVE' };
+  etat.fichier = { entities: [{ id: 'e1', label: 'un' }], links: [], stickers: [], postits: [], timeline: [{ t: 1 }] };
+  etat.ecrits = [];
+  etat.cle = null;
+});
+
+describe('yjsPersistence', () => {
+  it('remplit le document depuis le fichier et pose le marqueur initialized', async () => {
+    const doc = new Y.Doc();
+    await ensureSeeded(doc, 'c1', 'u1');
+    expect(serialiser(doc).entities).toEqual([{ id: 'e1', label: 'un' }]);
+    expect(serialiser(doc).timeline).toEqual([{ t: 1 }]);
+    expect(doc.getMap('_session').get('initialized')).toBe(true);
+  });
+
+  it('ne remplit qu\'une fois, même avec des connexions concurrentes', async () => {
+    const doc = new Y.Doc();
+    await Promise.all([ensureSeeded(doc, 'c1', 'u1'), ensureSeeded(doc, 'c1', 'u2')]);
+    expect(serialiser(doc).entities).toHaveLength(1);
+  });
+
+  it('refuse une enquête chiffrée sans clé de session', async () => {
+    etat.cas.encrypted = true;
+    await expect(ensureSeeded(new Y.Doc(), 'c1', 'u1')).rejects.toBeInstanceOf(NeedsUnlockError);
+  });
+
+  it('écrit les modifications, avec le titre de la base, et chiffre quand il le faut', async () => {
+    etat.cas.encrypted = true; etat.cle = 'mdp';
+    const doc = new Y.Doc();
+    await ensureSeeded(doc, 'c1', 'u1');
+    const m = new Y.Map(); m.set('id', 'e2'); m.set('label', 'deux');
+    doc.getMap('entities').set('e2', m);
+    await flush(doc, 'c1');
+    expect(etat.ecrits).toHaveLength(1);
+    expect(etat.ecrits[0].opts).toEqual({ encrypted: true, password: 'mdp' });
+    expect(etat.ecrits[0].data.meta).toEqual({ title: 'T', description: 'D' });
+    expect(etat.ecrits[0].data.entities.map(e => e.id).sort()).toEqual(['e1', 'e2']);
+  });
+
+  it('n\'écrit rien si rien n\'a changé (le seed n\'est pas une modification)', async () => {
+    const doc = new Y.Doc();
+    await ensureSeeded(doc, 'c1', 'u1');
+    await flush(doc, 'c1');
+    expect(etat.ecrits).toHaveLength(0);
+  });
+
+  it('n\'écrit pas après abandon (restauration) ni pour une enquête supprimée', async () => {
+    const doc = new Y.Doc();
+    await ensureSeeded(doc, 'c1', 'u1');
+    doc.getMap('links').set('l1', new Y.Map());
+    abandon(doc);
+    await flush(doc, 'c1');
+    expect(etat.ecrits).toHaveLength(0);
+
+    const doc2 = new Y.Doc();
+    await ensureSeeded(doc2, 'c1', 'u1');
+    doc2.getMap('links').set('l1', new Y.Map());
+    etat.cas.status = 'DELETED';
+    await flush(doc2, 'c1');
+    expect(etat.ecrits).toHaveLength(0);
+  });
+});

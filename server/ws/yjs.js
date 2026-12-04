@@ -20,6 +20,7 @@ import { createRequire } from 'module';
 import { verifyWsToken, getUserById } from '../middleware/auth.js';
 import { resolveCaseRole } from '../middleware/caseAccess.js';
 import { consumeTicket } from '../services/wsTicket.js';
+import { ensureSeeded, flush, abandon, NeedsUnlockError } from '../services/yjsPersistence.js';
 
 import * as decoding from 'lib0/decoding';
 
@@ -33,6 +34,8 @@ const CLOSE_UNAUTHORIZED = 4401;
 const CLOSE_FORBIDDEN = 4403;
 /** Le rôle de l'utilisateur sur l'enquête a changé : reconnecte-toi. */
 export const CLOSE_ROLE_CHANGED = 4410;
+/** Enquête chiffrée : le client doit d'abord la déverrouiller (POST /unlock). */
+export const CLOSE_NEEDS_UNLOCK = 4412;
 
 // Protocole y-websocket (bin/utils.cjs) : premier varint = type de message.
 const MSG_SYNC = 0;
@@ -159,6 +162,24 @@ export function setupYjsWs(app) {
     // La socket a pu se fermer pendant les requêtes asynchrones
     if (ws.readyState !== 1) return;
 
+    // Le serveur DÉTIENT le document : il le remplit depuis le fichier avant
+    // d'admettre la moindre synchronisation, puis le persiste lui-même (voir
+    // services/yjsPersistence.js). Aucun client n'a plus à charger ni à écrire.
+    const doc = getYDoc(caseId, true);
+    try {
+      await ensureSeeded(doc, caseId, user.id);
+    } catch (e) {
+      if (doc.conns.size === 0) { docs.delete(caseId); try { doc.destroy(); } catch { /* déjà détruit */ } }
+      if (e instanceof NeedsUnlockError) {
+        ws.close(CLOSE_NEEDS_UNLOCK, 'needs-unlock');
+      } else {
+        console.error(`  [yjs/${caseId}] chargement: ${e.message}`);
+        ws.close(1011, 'load-failed');
+      }
+      return;
+    }
+    if (ws.readyState !== 1) return;
+
     ws.off('message', bufferEarly);
 
     // Le handler de fermeture doit être posé AVANT setupWSConnection : les
@@ -170,7 +191,6 @@ export function setupYjsWs(app) {
     const entry = { ws, userId: user.id, readOnly };
     trackConnection(caseId, entry);
 
-    const doc = getYDoc(caseId, true);
     ws.on('close', () => {
       untrackConnection(caseId, entry);
       // Purge des états d'awareness de ce client. Sans cela son curseur et son
@@ -185,9 +205,14 @@ export function setupYjsWs(app) {
       // quand plus personne n'est connecté. Un rechargement ultérieur repartirait
       // alors de cet état résiduel plutôt que du fichier JSON - qui est la source
       // de vérité de l'application. On libère donc le doc quand la salle se vide.
-      setTimeout(() => {
+      setTimeout(async () => {
         const d = docs.get(caseId);
-        if (d && d.conns.size === 0) {
+        if (!d || d.conns.size > 0) return;
+        // Écriture finale AVANT de jeter le document : les dernières
+        // modifications (< 1,5 s) ne sont pas encore sur disque.
+        await flush(d, caseId).catch(() => {});
+        // Quelqu'un a pu se reconnecter pendant l'écriture.
+        if (docs.get(caseId) === d && d.conns.size === 0) {
           docs.delete(caseId);
           d.destroy();
           console.log(`  [yjs/${caseId}] salle vide - document libéré`);
@@ -243,6 +268,8 @@ export function closeYjsRoom(caseId, code = CLOSE_RESTORED, reason = 'restored')
   for (const ws of conns) {
     try { ws.close(code, reason); } catch { /* socket déjà morte */ }
   }
+  // Sans cela l'écriture différée remettrait l'ancien état par-dessus le fichier restauré.
+  abandon(d);
   docs.delete(caseId);
   try { d.destroy(); } catch { /* déjà détruit */ }
   console.log(`  [yjs/${caseId}] salle fermée (${conns.length} client(s)) - ${reason}`);
@@ -252,4 +279,15 @@ export function closeYjsRoom(caseId, code = CLOSE_RESTORED, reason = 'restored')
 /** Nombre de documents Yjs actifs en mémoire - exposé par /api/health. */
 export function getYjsStats() {
   return { docs: docs.size, rooms: Array.from(docs.keys()) };
+}
+
+/** Une salle est-elle ouverte (des clients connectés) pour cette enquête ? */
+export function hasLiveRoom(caseId) {
+  const d = docs.get(caseId);
+  return !!d && d.conns.size > 0;
+}
+
+/** Écrit immédiatement tous les documents modifiés (arrêt du serveur). */
+export async function flushAllRooms() {
+  await Promise.all(Array.from(docs.entries()).map(([id, d]) => flush(d, id).catch(() => {})));
 }

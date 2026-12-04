@@ -852,10 +852,10 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     // test, se faisait refuser par le serveur, et l'interface affichait
     // « Erreur de sauvegarde » alors que tout fonctionnait comme prévu.
     if(!canEdit||isViewer)return;
-    // En session collaborative, un seul client écrit le fichier (le sauvegardeur
-    // élu). Auparavant tous écrivaient en concurrence, chacun avec son propre
-    // état local, et le dernier arrivé écrasait les autres.
-    if(collab.connected&&!collab.isSaveLeader)return;
+    // En session collaborative, c'est le SERVEUR qui détient et écrit le graphe
+    // (persistance Yjs). Le client n'envoie plus que le titre/la description,
+    // qui vivent en base : plus d'élection d'un « sauvegardeur » côté client.
+    const metaOnly=!!collab.connected;
 
     setSaveStatus("saving");
     // Rend la promesse : l'archive est bâtie par le serveur à partir du fichier
@@ -864,12 +864,12 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       method:"POST",
       credentials:"include",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({entities,links,stickers,postits,timeline,caseInfo,user:lobbyName}),
+      body:JSON.stringify(metaOnly?{caseInfo,metaOnly:true}:{entities,links,stickers,postits,timeline,caseInfo,user:lobbyName}),
     }).then(r=>{
       if(r.ok){lastSaveHashRef.current=stateHash;setSaveStatus("saved");setTimeout(()=>setSaveStatus(s=>s==="saved"?"idle":s),2000);}
       else{setSaveStatus("error");}
     }).catch(e=>{setSaveStatus("error");});
-  },[activeRoom,entities,links,stickers,postits,timeline,caseInfo,lobbyName,stateHash,serverUrl,collab.connected,collab.isSaveLeader,canEdit,isViewer]);
+  },[activeRoom,entities,links,stickers,postits,timeline,caseInfo,lobbyName,stateHash,serverUrl,collab.connected,canEdit,isViewer]);
 
   // Immediate save on every state change (debounced 1s)
   // CRITICAL: don't save until init from server is processed (otherwise empty state overwrites real data)

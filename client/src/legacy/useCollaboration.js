@@ -77,8 +77,6 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
   const [userId, setUserId] = useState(null); // renseigné par custom:init
   const [roomUsers, setRoomUsers] = useState([]); // membres présents (via /ws-custom)
   const [chatThrottled, setChatThrottled] = useState(0); // secondes avant réessai
-  // Un seul client écrit le fichier de sauvegarde (voir élection dans awareness)
-  const [isSaveLeader, setIsSaveLeader] = useState(true);
 
   // Le doc est exposé en state (et pas seulement en ref) pour que les effets
   // qui en dépendent - provider, chargement solo - se relancent quand il est
@@ -350,8 +348,8 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
     // l'enquête). Inutile de laisser le provider boucler sur la reconnexion :
     // on coupe et on remonte l'erreur à l'UI.
     provider.on('connection-close', (event) => {
-      if (event?.code === 4401 || event?.code === 4403) {
-        setSyncError(event.code === 4401 ? 'unauthorized' : 'forbidden');
+      if (event?.code === 4401 || event?.code === 4403 || event?.code === 4412) {
+        setSyncError(event.code === 4401 ? 'unauthorized' : event.code === 4412 ? 'needs_unlock' : 'forbidden');
         provider.shouldConnect = false;
         provider.disconnect();
       }
@@ -429,20 +427,6 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
         };
       });
       setCollaborators(collabs);
-
-      // Élection du client sauvegardeur : le plus petit clientID connecté.
-      // Critère déterministe, identique pour tous, sans arbitrage serveur.
-      // Sans cela, chaque client écrivait le fichier avec SON état local, et le
-      // dernier à écrire gagnait - en écrasant potentiellement plus récent.
-      //
-      // Les VIEWER sont exclus : leur POST /save est refusé (403), donc élire
-      // l'un d'eux suffirait à ce que plus personne ne sauvegarde l'enquête.
-      // `canWrite` absent = rôle pas encore connu : on ne l'écarte pas.
-      const ids = Array.from(states.keys()).filter(id => {
-        const s = states.get(id);
-        return s?.user && s.canWrite !== false;
-      });
-      setIsSaveLeader(ids.length === 0 || Math.min(...ids) === doc.clientID);
     });
     }
 
@@ -693,7 +677,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
     sendCursor, sendSelection,
     undo, redo, canUndo, canRedo,
     sendChat, approveJoin, denyJoin, kickUser, setUserRole, dismissJoinNotif,
-    lockEntity, unlockEntity, isLockedByOther, isSaveLeader,
+    lockEntity, unlockEntity, isLockedByOther,
     sendCaseInfo: () => {}, remoteHistory: [],
   };
 }
