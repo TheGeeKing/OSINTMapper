@@ -472,7 +472,6 @@ export default {
   'erreurs.bad_description': 'Ungültige Beschreibung.',
   'erreurs.bad_tags': 'Ungültige Tags.',
   'erreurs.bad_status': 'Ungültiger Status.',
-  'erreurs.payload_too_large': 'Anfrage zu groß.',
   'erreurs.bad_json': 'Ungültiges JSON.',
   'erreurs.title_required': 'Titel erforderlich.',
   'erreurs.too_many_attempts': 'Zu viele Versuche. Bitte später erneut versuchen.',

@@ -486,7 +486,6 @@ export default {
   'erreurs.bad_description': 'Description invalide.',
   'erreurs.bad_tags': 'Étiquettes invalides.',
   'erreurs.bad_status': 'Statut invalide.',
-  'erreurs.payload_too_large': 'Requête trop volumineuse.',
   'erreurs.bad_json': 'JSON invalide.',
   'erreurs.title_required': 'Titre requis.',
   'erreurs.too_many_attempts': 'Trop de tentatives. Réessayez plus tard.',
