@@ -2,14 +2,14 @@
  * What the exports print and write for an entity's schema fields, and the
  * JSON export itself. Kept out of the monolith so both can be tested.
  */
-import { getFields, readFieldValue } from './entityFields.js';
+import { getFields, readFieldValue, filledCustomRows } from './entityFields.js';
 import { redactCase } from './redaction.js';
 
 /**
  * Label / value rows for the schema fields an entity has filled in.
  * `tr` translates labels and option names; `byId` (Map of id -> entity) turns
  * entity references into names. Coordinates are left out: latitude and
- * longitude are separate rows already.
+ * longitude are separate rows already. Free rows come last, labelled with their own key.
  */
 export function fieldRows(entity, { tr = (k) => k, byId = new Map() } = {}) {
   const meta = entity?.metadata || {};
@@ -26,6 +26,7 @@ export function fieldRows(entity, { tr = (k) => k, byId = new Map() } = {}) {
     else value = String(raw);
     rows.push({ key: def.key, label: tr(def.labelKey), value });
   }
+  for (const r of filledCustomRows(meta)) rows.push({ key: `custom.${r.id}`, label: r.key.trim() || '—', value: r.value, free: true });
   return rows;
 }
 

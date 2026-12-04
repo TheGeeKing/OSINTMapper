@@ -12,7 +12,7 @@
  * retyped with other spacing, a photo of a card or an attached file is not
  * detected. The export banner says so.
  */
-import { getFields, readFieldValue } from './entityFields.js';
+import { getFields, readFieldValue, readCustomRows } from './entityFields.js';
 
 export const MASK = '•';
 const MIN_SCRUB = 6; // shorter values would hit unrelated text
@@ -65,6 +65,12 @@ function collectSecrets(entities) {
       }
     }
   }
+  for (const e of entities || []) {
+    for (const r of readCustomRows(e.metadata)) {
+      const v = r.value.trim();
+      if (r.sensitive && v.length >= MIN_SCRUB && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), { raw: v, masked: maskValue(v, 'all') });
+    }
+  }
   return [...seen.values()].sort((a, b) => b.raw.length - a.raw.length);
 }
 
@@ -87,6 +93,13 @@ function redactOne(entity, secrets) {
     if (def.storage === 'metadata') meta[def.key] = m; else if (props) props[def.key] = m;
     if (raws && def.key in raws) delete raws[def.key];
     masked++;
+  }
+  if (Array.isArray(meta.custom_rows)) {
+    meta.custom_rows = readCustomRows(meta).map((r) => {
+      if (!r.sensitive || !r.value.trim()) return r;
+      masked++;
+      return { ...r, value: maskValue(r.value, 'all') };
+    });
   }
   if (props) meta.props = props;
   if (raws) { if (Object.keys(raws).length) meta.props_raw = raws; else delete meta.props_raw; }

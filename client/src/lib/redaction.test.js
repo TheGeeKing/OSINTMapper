@@ -140,3 +140,16 @@ describe('redactCase: defaults', () => {
     expect(redactCase()).toEqual({ entities: [], links: [], caseInfo: {}, timeline: [], masked: 0 });
   });
 });
+
+describe('free rows', () => {
+  const e = { id: 'z', subtype: 'person_male', label: 'Bob', description: 'code SECRET-4242 noté', metadata: { custom_rows: [
+    { id: 'a', key: 'Code', value: 'SECRET-4242', sensitive: true },
+    { id: 'b', key: 'Pointure', value: '43', sensitive: false }] } };
+  it('masks sensitive rows only, and scrubs the value from free text', () => {
+    const r = redactCase({ entities: [e] });
+    expect(r.entities[0].metadata.custom_rows.map(x => x.value)).toEqual(['••••', '43']);
+    expect(r.entities[0].description).not.toContain('SECRET-4242');
+    expect(r.masked).toBe(2);
+    expect(e.metadata.custom_rows[0].value).toBe('SECRET-4242');
+  });
+});

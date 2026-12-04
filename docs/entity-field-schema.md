@@ -243,11 +243,9 @@ collected / sent / analysed / reported). Per subtype: `evi_trace_adn`
 
 ### custom
 
-Free key/value rows: the user adds rows with any key and a text value, stored
-in `metadata.props` under `custom.<slug>` so they cannot collide with schema
-keys. Rows are unvalidated (state `unchecked`), searchable and exported like
-any other prop. Same rows are offered on every subtype via an "Add field"
-button, not only on `custom_blank`.
+Free key/value rows, offered on **every** entity in a "Free fields" section (not only `custom_blank`) with an "Add a field" button.
+
+**As built:** rows are stored as an ordered array in `metadata.custom_rows` (`[{ id, key, value, sensitive }]`), not under `props.custom.<slug>`: the key is free text that must be shown back as typed, may repeat, and keeps its order. Rows are never validated. Each row has a 🔒 toggle: a `sensitive` row is masked (`••••`) in the redacted export, and its value is scrubbed from free text like any other sensitive value. Rows are searched (the hit names the row's key) and exported after the schema fields under their own key. They are read-only for viewers, and the section is hidden for viewers when empty.
 
 ## Validation
 
@@ -390,7 +388,7 @@ any of the three languages.
   - **Full** (default): every value as entered.
   - **Redacted**: fields marked `sensitive` are masked per their `redact`
     style (`all` -> `••••`, `last4` -> `•••• 1234`, `first6last4` ->
-    `123456••••••3456`). Free `custom.*` rows are never redacted unless the
+    `123456••••••3456`). Free rows are never redacted unless the
     user marks the row sensitive.
   The panel itself never masks anything, only the export does. A redacted
   export carries a visible "Redacted export" banner and lists how many values
@@ -439,7 +437,7 @@ from the draft tables:
   for only on stablecoins and "other".
 - Subtypes with no single identifying value have none: persons, bank accounts,
   loans, wires, events, diplomas, WHOIS records, location subtypes.
-- `custom` has no schema fields; free key/value rows are a separate piece.
+- `custom` has no schema fields; free key/value rows (see "custom") are available on every type.
 - A retired subtype id (`phone_imei`, `fin_transaction`) resolves to the
   fields of its current id.
 - Validators that only check shape are listed in "Built-in validators"; `ip`

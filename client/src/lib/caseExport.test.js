@@ -62,3 +62,12 @@ describe('buildCaseJson', () => {
     expect(buildCaseJson({ redact: true }).redaction.masked).toBe(0);
   });
 });
+
+describe('free rows in exports', () => {
+  it('lists them after the schema fields under their own key', () => {
+    const e = { id: 'z', subtype: 'person_male', label: 'Bob', metadata: { props: { first_name: 'Bob' }, custom_rows: [{ id: 'a', key: 'Pointure', value: '43' }, { id: 'b', key: '', value: '' }] } };
+    const rows = fieldRows(e, { tr: (k) => k });
+    expect(rows.at(-1)).toMatchObject({ label: 'Pointure', value: '43', free: true });
+    expect(rows).toHaveLength(2);
+  });
+});
