@@ -20,7 +20,7 @@ name: osintmapper
 services:
   app:
     build: .
-    image: registry.home.mma.dev/osintmapper:0.1.4
+    image: registry.home.mma.dev/osintmapper:latest
     ports:
       # Sur 127.0.0.1 par défaut : publier sur 0.0.0.0 exposerait l'instance en
       # clair sur le réseau, or la session voyage dans un cookie `Secure` et
