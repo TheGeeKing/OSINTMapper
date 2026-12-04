@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getFields, getRules, getIdentifierField, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
 import { ERROR_KEYS } from './entityValidators.js';
+import { ALL_ITEMS } from './constants.jsx';
 import fr from '../i18n/fr.js';
 import en from '../i18n/en.js';
 import de from '../i18n/de.js';
@@ -174,7 +175,7 @@ describe('shipped location schema', () => {
     expect(fields.map(x => x.key)).toEqual(['gps', 'lat', 'lng', 'address']);
     expect(fields.every(x => x.storage === 'metadata')).toBe(true);
     expect(getFields('loc_gps')).toHaveLength(4);
-    expect(getFields('person_male')).toEqual([]);
+    expect(getFields('email_gmail')).toEqual([]);
   });
   it('has its own section heading, others get the generic one', () => {
     expect(getSection('loc_city')).toEqual({ titleKey: 'panneau.section.localisation', icon: '📍' });
@@ -192,5 +193,83 @@ describe('shipped location schema', () => {
     const keys = getFields('loc_address').flatMap(x => [x.labelKey, x.placeholderKey]).filter(Boolean);
     keys.push(getSection('loc_address').titleKey, 'panneau.aVerifier', 'panneau.aVerifierAide');
     for (const dict of [fr, en, de]) expect(keys.filter(k => !dict[k])).toEqual([]);
+  });
+});
+
+describe('shipped definitions', () => {
+  const keys = (sub) => getFields(sub).map(x => x.key);
+  const check = (sub, props) => checkEntityProps(sub, collectValues(sub, { props }));
+  const ids = Object.keys(ALL_ITEMS);
+
+  it('every resolved subtype is coherent: unique keys, at most one identifier, redact only with sensitive', () => {
+    for (const sub of ids) {
+      const fields = getFields(sub);
+      expect(new Set(fields.map(x => x.key)).size, sub).toBe(fields.length);
+      expect(fields.filter(x => x.identifier).length, sub).toBeLessThanOrEqual(1);
+      for (const fld of fields.filter(x => x.sensitive)) expect(fld.redact, `${sub}.${fld.key}`).toBeTruthy();
+    }
+  });
+  it('every label and option key exists in fr, en and de', () => {
+    const wanted = new Set();
+    for (const sub of ids) {
+      for (const fld of getFields(sub)) {
+        wanted.add(fld.labelKey);
+        if (fld.placeholderKey) wanted.add(fld.placeholderKey);
+        for (const o of fld.options || []) if (o.labelKey) wanted.add(o.labelKey);
+      }
+    }
+    for (const dict of [fr, en, de]) expect([...wanted].filter(k => !dict[k])).toEqual([]);
+  });
+  it('person roles add their own fields on top of the common ones', () => {
+    expect(keys('person_male')).toEqual(['first_name', 'last_name', 'birth_date', 'birth_place', 'nationality', 'national_id', 'occupation']);
+    expect(keys('person_suspect')).toEqual([...keys('person_male'), 'offence', 'procedure_ref', 'custody_status']);
+    expect(keys('person_officer').slice(-3)).toEqual(['service', 'rank', 'badge_no']);
+    expect(keys('person_minor')).toContain('guardian');
+  });
+  it('a death before the birth is flagged on the death date', () => {
+    const res = check('person_deceased', { birth_date: '2001-05-01', death_date: '2000-01-01' });
+    expect(res.death_date.errorKey).toBe('val.rule.dateOrder');
+    expect(needsReview(check('person_deceased', { birth_date: '1950-05-01', death_date: '2000-01-01' }))).toBe(false);
+  });
+  it('phones: number is the identifier, devices add IMEI, SIMs add ICCID', () => {
+    expect(getIdentifierField('phone_mobile').key).toBe('number');
+    expect(keys('phone_iphone')).toEqual(expect.arrayContaining(['number', 'imei', 'model', 'owner']));
+    expect(keys('phone_sim')).toEqual(expect.arrayContaining(['number', 'iccid', 'imsi']));
+    expect(keys('phone_landline')).not.toContain('imei');
+    expect(check('phone_mobile', { number: '+33612345678' }).number.state).toBe('valid');
+    expect(check('phone_mobile', { number: '0612345678' }).number.state).toBe('warning');
+    expect(check('phone_iphone', { imei: '490154203237519' }).imei.errorKey).toBe('val.imei.checksum');
+  });
+  it('technical identifiers validate with their own rule', () => {
+    expect(check('tech_mac', { value: '00:1A:2B:3C:4D:5E' }).value.state).toBe('valid');
+    expect(check('tech_mac', { value: 'nope' }).value.state).toBe('invalid');
+    expect(check('tech_imei', { value: '490 154 203 237 518' }).value.state).toBe('valid');
+    expect(check('tech_hash', { value: 'D41D8CD98F00B204E9800998ECF8427E', algorithm: 'md5' }).value.state).toBe('valid');
+    expect(check('tech_hash', { value: 'd41d8cd98f00b204e9800998ecf8427e', algorithm: 'sha256' }).value.state).toBe('invalid');
+    expect(check('tech_adid', { value: '123e4567-e89b-12d3-a456-426614174000' }).value.state).toBe('valid');
+    expect(check('tech_ssid', { value: 'x'.repeat(33) }).value.state).toBe('invalid');
+    expect(getIdentifierField('tech_serial').key).toBe('value');
+    expect(keys('tech_serial')).toEqual(['value', 'manufacturer', 'model']);
+    expect(getIdentifierField('fin_bank')).toBeNull();
+  });
+  it('financial: IBAN, card and BIC check digits', () => {
+    expect(check('fin_iban', { iban: 'gb82 west 1234 5698 7654 32' }).iban.state).toBe('valid');
+    expect(check('fin_iban', { iban: 'GB82WEST12345698765433' }).iban.errorKey).toBe('val.iban.checksum');
+    expect(check('fin_card', { pan: '4111 1111 1111 1111', expiry: '12/27' })).toMatchObject({ pan: { state: 'valid' }, expiry: { state: 'valid' } });
+    expect(check('fin_card', { expiry: '13/27' }).expiry.state).toBe('invalid');
+    expect(check('fin_swift', { bic: 'bnpa fr pp' }).bic.state).toBe('valid');
+    expect(check('fin_wire', { amount: '120.5', currency: 'eur' })).toMatchObject({ amount: { state: 'valid' }, currency: { state: 'valid' } });
+    expect(check('fin_bank', { opened: '2020-01-01', closed: '2019-01-01' }).closed.errorKey).toBe('val.rule.dateOrder');
+  });
+  it('sensitive fields are the ones that should vanish from a redacted export', () => {
+    const sensitive = (sub) => getFields(sub).filter(x => x.sensitive).map(x => `${x.key}:${x.redact}`);
+    expect(sensitive('person_male')).toEqual(['national_id:last4']);
+    expect(sensitive('fin_card')).toEqual(['pan:first6last4']);
+    expect(sensitive('fin_iban')).toEqual(['iban:last4']);
+    expect(sensitive('tech_apikey')).toEqual(['value:all']);
+    expect(sensitive('tech_mac')).toEqual([]);
+  });
+  it('categories left for later still have no extra fields', () => {
+    for (const sub of ['email_gmail', 'wallet_btc', 'vehicle_car', 'doc_id', 'org_company', 'evi_trace_adn']) expect(getFields(sub)).toEqual([]);
   });
 });

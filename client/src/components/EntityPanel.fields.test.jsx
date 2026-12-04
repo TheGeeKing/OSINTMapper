@@ -69,11 +69,36 @@ describe('champs propres au type', () => {
     expect(conteneur.querySelector(`input[value="1 rue X"]`)).not.toBeNull();
   });
 
-  it("une personne n'a pas de section de champs spécifiques", async () => {
+  it('une personne a la section Spécificités, sans les champs de lieu', async () => {
     await monter(<Panneau entity={personne} />);
+    expect(conteneur.textContent).toContain(fr['panneau.section.specifiques']);
+    expect(conteneur.textContent).toContain(fr['champ.first_name']);
+    expect(conteneur.textContent).toContain(fr['champ.birth_date']);
     expect(conteneur.textContent).not.toContain(fr['panneau.section.localisation']);
-    expect(conteneur.textContent).not.toContain(fr['panneau.section.specifiques']);
     expect(champ('48.8566')).toBeUndefined();
+  });
+
+  it("un type sans champ défini n'affiche aucune section de champs", async () => {
+    const mail = { ...personne, id: 'e3', type: 'email', subtype: 'email_gmail', label: 'a@gmail.com' };
+    await monter(<Panneau entity={mail} />);
+    expect(conteneur.textContent).not.toContain(fr['panneau.section.specifiques']);
+    expect(conteneur.textContent).not.toContain(fr['champ.first_name']);
+  });
+
+  it('un champ de personne est rangé dans metadata.props, pas à la racine', async () => {
+    const updateEntity = vi.fn();
+    await monter(<Panneau entity={personne} updateEntity={updateEntity} />);
+    const prenom = [...conteneur.querySelectorAll('input')].find(i => i.closest('div')?.parentElement?.textContent.startsWith(fr['champ.first_name']));
+    await saisir(prenom, 'Thomas');
+    const patch = updateEntity.mock.calls.at(-1)[1](personne);
+    expect(patch.metadata.props).toEqual({ first_name: 'Thomas' });
+    expect(patch.metadata.first_name).toBeUndefined();
+  });
+
+  it("une nationalité invalide est signalée dans la fiche", async () => {
+    await monter(<Panneau entity={{ ...personne, metadata: { props: { nationality: 'ZZ' } } }} />);
+    expect(conteneur.querySelector('[data-field-state="invalid"]').textContent).toContain(fr['val.country.unknown']);
+    expect(conteneur.textContent).toContain(fr['panneau.aVerifier']);
   });
 
   it('la saisie écrit lat/lng dans metadata, là où la carte les lit', async () => {

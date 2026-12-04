@@ -7,38 +7,21 @@
  *   - `hide`:   inherited keys to drop (subtype entries only)
  *   - `rules`:  cross-field rules for checkRules()
  *
- * The definitions themselves are added category by category in later commits;
- * this module is the engine that resolves and checks them.
+ * The definitions are in entityFieldDefs.js; this module is the engine that
+ * resolves and checks them.
  */
 import { ALL_ITEMS } from './constants.jsx';
 import { NORMALIZERS, VALIDATORS, validateField, checkRules } from './entityValidators.js';
+import { FIELD_SCHEMA } from './entityFieldDefs.js';
 
 export const FIELD_KINDS = [
   'text', 'textarea', 'number', 'date', 'datetime', 'select', 'multiselect', 'bool',
   'url', 'email', 'phone', 'country', 'coords', 'money', 'entityRef',
 ];
 
-/**
- * Definitions. A field is stored in `metadata.props[key]` unless it says
- * `storage: 'metadata'`, which keeps it at `metadata[key]` - the place older
- * cases (and the map plugin) already read `lat`, `lng` and `address` from.
- * `sectionKey` / `sectionIcon` retitle the panel section for that category.
- */
-export const FIELD_SCHEMA = {
-  categories: {
-    location: {
-      sectionKey: 'panneau.section.localisation',
-      sectionIcon: '📍',
-      fields: [
-        { key: 'gps', kind: 'coords', storage: 'metadata', labelKey: 'panneau.champ.gps', placeholder: '43.1833, 5.7166', validate: 'coords' },
-        { key: 'lat', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.latitude', placeholder: '48.8566', validate: 'lat', half: true },
-        { key: 'lng', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.longitude', placeholder: '2.3522', validate: 'lng', half: true },
-        { key: 'address', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.adresse', placeholderKey: 'panneau.ph.adresse', action: 'geocode' },
-      ],
-    },
-  },
-  subtypes: {},
-};
+// Definitions live in entityFieldDefs.js (pure data); `storage`, `sectionKey` and the
+// other options are described in docs/entity-field-schema.md.
+export { FIELD_SCHEMA };
 
 const asEntry = (e) => (Array.isArray(e) ? { fields: e } : e || {});
 

@@ -114,7 +114,7 @@ entry (`loc_*` fields) and is removed from the JSX.
 
 | key | kind | notes |
 |---|---|---|
-| first_name, last_name | text | `identifier` = full name |
+| first_name, last_name | text | no `identifier`: a person has no single identifying value, the node label stays the name |
 | birth_date | date | |
 | birth_place | text | |
 | nationality | country | |
@@ -140,7 +140,7 @@ entry (`loc_*` fields) and is removed from the JSX.
 ### phone
 
 `number` (identifier, kind `phone`, normalize E.164), `country`, `carrier`,
-`line_type` (select, preset from subtype), `ported` (bool).
+`line_type` (select; not preset from the subtype in v1), `ported` (bool).
 `phone_sim` / `phone_esim`: `iccid`, `imsi`, `pin_known`.
 `iphone` / `android` / `tablet`: `imei`, `model`, `os_version`, `owner` (entityRef).
 
@@ -225,7 +225,7 @@ md5/sha1/sha256/…, validate length), `file_name`. `tech_ssid`: `bssid`,
 ### financial
 
 `fin_iban`: `iban` (identifier, validate mod-97, normalize no spaces),
-derived `country`, `bank_code`. `fin_card`: `pan` (identifier, full number,
+(derived `country` / `bank_code` are not shown in v1). `fin_card`: `pan` (identifier, full number,
 validate `cardPan`, normalize digits, `sensitive`, `redact: 'first6last4'`),
 `cvv` is not a field, `network`, `issuer`, `expiry`, `holder`. `fin_bank`: `bank`, `account_no`,
 `holder`, `opened`, `closed`. `fin_swift`: `bic` (validate 8/11). `fin_tax`:
