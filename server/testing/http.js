@@ -8,7 +8,7 @@ import { db } from './fakePrisma.js';
 export async function serve(mountPath, router) {
   const app = express();
   app.use(cookieParser());
-  app.use(express.json());
+  app.use(express.json({ limit: '5mb' }));
   app.use(mountPath, router);
   app.use((err, req, res, next) => { res.status(500).json({ code: 'server_error', error: String(err?.message) }); });
   const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });

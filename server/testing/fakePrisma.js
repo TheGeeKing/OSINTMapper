@@ -3,7 +3,7 @@
  * Les tests de routes passent par une vraie pile Express : seul le stockage est factice.
  */
 let seq = 0;
-export const db = { caseSnapshot: [], user: [], case: [], caseAccess: [], auditLog: [], invite: [], upload: [] };
+export const db = { plugin: [], pluginPreference: [], caseSnapshot: [], user: [], case: [], caseAccess: [], auditLog: [], invite: [], upload: [] };
 export const reset = () => { for (const k of Object.keys(db)) db[k] = []; seq = 0; };
 
 function ok(row, cond) {
@@ -87,6 +87,8 @@ export class FakePrismaClient {
   auditLog = table('auditLog');
   invite = table('invite', () => ({ usedCount: 0, revokedAt: null }));
   upload = table('upload');
+  plugin = table('plugin', () => ({ approved: true }));
+  pluginPreference = table('pluginPreference');
   caseSnapshot = table('caseSnapshot');
 }
 export const prismaMock = () => ({ PrismaClient: FakePrismaClient });
