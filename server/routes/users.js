@@ -190,12 +190,19 @@ router.get('/stats', async (req, res) => {
     // Disk usage for case files
     // Depuis config.dataDir, et non process.cwd() : le répertoire courant
     // diffère selon le mode de lancement, le chemin changeait donc avec lui.
-    const casesDir = path.join(config.dataDir, 'cases');
+    // Enquêtes, pièces jointes et instantanés : seuls les premiers étaient
+    // comptés, le chiffre sous-estimait donc l'espace réellement occupé.
     let diskUsage = 0;
-    try {
-      const files = fs.readdirSync(casesDir);
-      files.forEach(f => { try { diskUsage += fs.statSync(path.join(casesDir, f)).size; } catch {} });
-    } catch {}
+    const taille = (dir) => {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) taille(p);
+        else { try { diskUsage += fs.statSync(p).size; } catch {} }
+      }
+    };
+    for (const sub of ['cases', 'uploads', 'snapshots']) taille(path.join(config.dataDir, sub));
 
     // Recent activity (last 7 days)
     const weekAgo = new Date(Date.now() - 7 * 86400000);
