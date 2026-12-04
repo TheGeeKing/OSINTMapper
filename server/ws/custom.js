@@ -80,6 +80,14 @@ function admettre(room, ws, { user, collabRole, isOwner, isAdmin }) {
  *
  * @returns {number} nombre de connexions fermées
  */
+
+/**
+ * La couleur est rediffusée à tous les participants et injectée dans des
+ * styles : on n'accepte que #rgb / #rrggbb / hsl(h, s%, l%), jamais du texte libre.
+ */
+const COULEUR_RE = /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|hsl\(\s*\d{1,3}(\.\d+)?\s*,\s*\d{1,3}(\.\d+)?%\s*,\s*\d{1,3}(\.\d+)?%\s*\))$/;
+const couleurValide = (c) => typeof c === 'string' && COULEUR_RE.test(c);
+
 export function expulserDeLaSalle(caseId, userId, raison = 'access_revoked') {
   const room = rooms.get(caseId);
   if (!room) return 0;
@@ -115,7 +123,11 @@ export function setupCustomWs(app) {
       // ═══ JOIN ═══
       if (msg.type === 'join') {
         const roomId = msg.caseId || msg.roomId;
-        if (!roomId) return;
+        if (typeof roomId !== 'string' || !roomId) return;
+        // Une socket = une salle. Un second `join` sur une autre salle laissait
+        // l'utilisateur inscrit dans deux rosters à la fois, avec un état
+        // (caseId, user) ne reflétant que la dernière.
+        if (caseId && roomId !== caseId) return;
 
         // Voie normale : le MÊME ticket éphémère que le socket Yjs, obtenu en
         // HTTP puis passé dans l'URL du handshake.
@@ -152,7 +164,7 @@ export function setupCustomWs(app) {
         }
 
         caseId = roomId;
-        user = { id: authUser.id, name: authUser.displayName || authUser.username, role: authUser.role, color: msg.color || `hsl(${Math.random() * 360}, 70%, 60%)` };
+        user = { id: authUser.id, name: authUser.displayName || authUser.username, role: authUser.role, color: couleurValide(msg.color) ? msg.color : `hsl(${Math.random() * 360}, 70%, 60%)` };
         const room = getRoom(caseId);
 
         // Le propriétaire vient de la base, jamais de l'ordre d'arrivée.
