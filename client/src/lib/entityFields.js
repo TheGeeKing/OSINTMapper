@@ -1,0 +1,107 @@
+/**
+ * Per-type field schema for entities. See docs/entity-field-schema.md.
+ *
+ * Values live in `entity.metadata.props[key]`. A schema entry is either an
+ * array of field definitions or `{ fields, hide, rules }`:
+ *   - `fields`: definitions; a key already inherited from the category replaces it
+ *   - `hide`:   inherited keys to drop (subtype entries only)
+ *   - `rules`:  cross-field rules for checkRules()
+ *
+ * The definitions themselves are added category by category in later commits;
+ * this module is the engine that resolves and checks them.
+ */
+import { ALL_ITEMS } from './constants.jsx';
+import { NORMALIZERS, VALIDATORS, validateField, checkRules } from './entityValidators.js';
+
+export const FIELD_KINDS = [
+  'text', 'textarea', 'number', 'date', 'datetime', 'select', 'multiselect', 'bool',
+  'url', 'email', 'phone', 'country', 'coords', 'money', 'entityRef',
+];
+
+export const FIELD_SCHEMA = {
+  categories: {},
+  subtypes: {},
+};
+
+const asEntry = (e) => (Array.isArray(e) ? { fields: e } : e || {});
+
+/** Field definitions that apply to a subtype: category base, then subtype changes. */
+export function getFields(subtype, schema = FIELD_SCHEMA) {
+  const category = ALL_ITEMS[subtype]?.category;
+  const base = asEntry(schema.categories?.[category]);
+  const own = asEntry(schema.subtypes?.[subtype]);
+  const hidden = new Set(own.hide || []);
+  const out = (base.fields || []).filter(f => !hidden.has(f.key));
+  for (const f of own.fields || []) {
+    const i = out.findIndex(x => x.key === f.key);
+    if (i >= 0) out[i] = f; else out.push(f);
+  }
+  return out;
+}
+
+/** Cross-field rules for a subtype (category rules first, then its own). */
+export function getRules(subtype, schema = FIELD_SCHEMA) {
+  const category = ALL_ITEMS[subtype]?.category;
+  return [...(asEntry(schema.categories?.[category]).rules || []), ...(asEntry(schema.subtypes?.[subtype]).rules || [])];
+}
+
+/** The field marked `identifier` for a subtype, if any. */
+export function getIdentifierField(subtype, schema = FIELD_SCHEMA) {
+  return getFields(subtype, schema).find(f => f.identifier) || null;
+}
+
+/**
+ * Check every filled field of an entity. Returns `{ [key]: Result }` with one
+ * entry per schema field plus the cross-field rule failures. Derived on
+ * demand, never stored, so it cannot go stale.
+ * `overrides` is `metadata.props_overrides`: keys the analyst accepted as is.
+ */
+export function checkEntityProps(subtype, props = {}, { schema = FIELD_SCHEMA, overrides = {}, mode = 'soft' } = {}) {
+  if (mode === 'off') return {};
+  const out = {};
+  for (const def of getFields(subtype, schema)) {
+    if (def.showIf && !conditionHolds(def.showIf, props)) continue;
+    const res = validateField(def, props[def.key], { props, subtype });
+    out[def.key] = overrides[def.key] && res.state === 'invalid' ? { ...res, state: 'warning', overridden: true } : res;
+  }
+  const rules = checkRules(getRules(subtype, schema), props);
+  for (const [key, res] of Object.entries(rules)) if (!overrides[key]) out[key] = res;
+  return out;
+}
+
+/** True when any checked field is invalid. */
+export const needsReview = (results) => Object.values(results).some(r => r.state === 'invalid');
+
+function conditionHolds(cond, props) {
+  const v = props[cond.key];
+  if (cond.in) return cond.in.includes(v);
+  if (cond.eq !== undefined) return v === cond.eq;
+  return true;
+}
+
+/** Problems with a schema itself (used by the test suite and when adding definitions). */
+export function lintSchema(schema = FIELD_SCHEMA) {
+  const problems = [];
+  const lintFields = (where, fields = []) => {
+    const keys = new Set();
+    let identifiers = 0;
+    for (const f of fields) {
+      if (!f.key || !f.kind || !f.labelKey) problems.push(`${where}: field needs key, kind and labelKey (${f.key || '?'})`);
+      if (f.kind && !FIELD_KINDS.includes(f.kind)) problems.push(`${where}.${f.key}: unknown kind "${f.kind}"`);
+      if (keys.has(f.key)) problems.push(`${where}: duplicate key "${f.key}"`);
+      keys.add(f.key);
+      if (f.identifier) identifiers++;
+      for (const n of [].concat(f.normalize || [])) if (!NORMALIZERS[typeof n === 'string' ? n : n.name]) problems.push(`${where}.${f.key}: unknown normalizer`);
+      for (const v of [].concat(f.validate || [])) if (!VALIDATORS[typeof v === 'string' ? v : v.name]) problems.push(`${where}.${f.key}: unknown validator`);
+      if ((f.kind === 'select' || f.kind === 'multiselect') && !f.options?.length) problems.push(`${where}.${f.key}: select without options`);
+      if (f.redact && !f.sensitive) problems.push(`${where}.${f.key}: redact without sensitive`);
+    }
+    if (identifiers > 1) problems.push(`${where}: more than one identifier`);
+  };
+  for (const [cat, entry] of Object.entries(schema.categories || {})) lintFields(`category ${cat}`, asEntry(entry).fields);
+  for (const [sub, entry] of Object.entries(schema.subtypes || {})) {
+    if (!ALL_ITEMS[sub]) problems.push(`subtype ${sub}: unknown subtype`);
+    lintFields(`subtype ${sub}`, getFields(sub, schema));
+  }
+  return problems;
+}
