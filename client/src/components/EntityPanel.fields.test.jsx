@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { I18nProvider } from '../i18n/index.jsx';
+import EntityPanel from './EntityPanel.jsx';
+import { useConstantes } from '../lib/constantesTraduites.js';
+import fr from '../i18n/fr.js';
+
+const theme = {
+  bg: '#0d1117', surface: '#161b22', surfaceAlt: '#1c2333', border: '#2a3140', borderHi: '#3d4868',
+  text: '#e2e4ed', textSecondary: '#8b8fa8', textMuted: '#626a80', accent: '#58a6ff',
+  success: '#10b981', warning: '#f59e0b', danger: '#ef4444', shadow: '#0008', itemHover: '#222',
+};
+
+const lieu = (metadata = {}) => ({
+  id: 'e1', type: 'location', subtype: 'loc_address', label: 'Gare', description: '', notes: '', x: 0, y: 0,
+  color: '#10b981', metadata: { status: 'unverified', ...metadata }, comments: [], author: 'moi', createdAt: new Date().toISOString(),
+});
+const personne = { ...lieu(), id: 'e2', type: 'person', subtype: 'person_male', label: 'Thomas L.' };
+
+let conteneur, racine;
+beforeEach(() => {
+  conteneur = document.createElement('div'); document.body.appendChild(conteneur);
+  racine = createRoot(conteneur);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+});
+afterEach(() => { act(() => racine.unmount()); conteneur.remove(); localStorage.clear(); });
+
+function Panneau({ entity, ...props }) {
+  const cst = useConstantes();
+  return (
+    <EntityPanel
+      open entity={entity} link={null} t={theme} caseId="c1" userName="moi" collab={{ connected: false, send: () => {} }}
+      stickers={[]} postits={[]} setSelectedId={() => {}} selectedId={entity.id} selectedLinkId={null}
+      onClose={() => {}} onCloseLink={() => {}}
+      updateEntity={() => {}} deleteEntity={() => {}} duplicateEntity={() => {}}
+      updateLink={() => {}} deleteLink={() => {}} addEntity={() => {}} addLink={() => {}}
+      links={[]} entities={[entity]} linkCount={() => 0}
+      setLinkingFrom={() => {}} setHoldActive={() => {}} logAction={() => {}} genId={() => 'x'}
+      CATEGORIES={cst.CATEGORIES} ALL_ITEMS={cst.ALL_ITEMS} LINK_TYPES={cst.LINK_TYPES}
+      Icons={{}} isViewer={false} normalizeAddress={(a) => a} getStrengthFromConfidence={() => 'confirmed'}
+      pluginEngine={null} {...props}
+    />
+  );
+}
+
+async function monter(element) {
+  localStorage.setItem('om_lang', 'fr');
+  await act(async () => racine.render(<I18nProvider><MemoryRouter>{element}</MemoryRouter></I18nProvider>));
+  await act(async () => { await Promise.resolve(); });
+}
+
+const champ = (placeholder) => [...conteneur.querySelectorAll('input')].find(i => i.placeholder === placeholder);
+async function saisir(input, value) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  await act(async () => { setter.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+
+describe('champs propres au type', () => {
+  it('un lieu affiche GPS, latitude, longitude et adresse sous le titre Localisation', async () => {
+    await monter(<Panneau entity={lieu({ lat: '48.85', lng: '2.35', address: '1 rue X' })} />);
+    expect(conteneur.textContent).toContain(fr['panneau.section.localisation']);
+    expect(champ('43.1833, 5.7166').value).toBe('48.85, 2.35');
+    expect(champ('48.8566').value).toBe('48.85');
+    expect(champ('2.3522').value).toBe('2.35');
+    expect(conteneur.querySelector(`input[value="1 rue X"]`)).not.toBeNull();
+  });
+
+  it("une personne n'a pas de section de champs spécifiques", async () => {
+    await monter(<Panneau entity={personne} />);
+    expect(conteneur.textContent).not.toContain(fr['panneau.section.localisation']);
+    expect(conteneur.textContent).not.toContain(fr['panneau.section.specifiques']);
+    expect(champ('48.8566')).toBeUndefined();
+  });
+
+  it('la saisie écrit lat/lng dans metadata, là où la carte les lit', async () => {
+    const updateEntity = vi.fn();
+    const entity = lieu();
+    await monter(<Panneau entity={entity} updateEntity={updateEntity} />);
+    await saisir(champ('43.1833, 5.7166'), '43.1833, 5.7166');
+    const patch = updateEntity.mock.calls.at(-1)[1](entity);
+    expect(patch.metadata).toMatchObject({ lat: '43.1833', lng: '5.7166', status: 'unverified' });
+    expect(patch.metadata.props).toBeUndefined();
+  });
+
+  it('une latitude hors limites est signalée, sans être refusée', async () => {
+    const updateEntity = vi.fn();
+    await monter(<Panneau entity={lieu({ lat: '95', lng: '2' })} updateEntity={updateEntity} />);
+    const badge = conteneur.querySelector('[data-field-state="invalid"]');
+    expect(badge.textContent).toContain(fr['val.coords.format']);
+    expect(conteneur.textContent).toContain(fr['panneau.aVerifier']);
+    await saisir(champ('48.8566'), '96');
+    expect(updateEntity).toHaveBeenCalled();
+  });
+
+  it('une valeur correcte ne déclenche ni « à vérifier » ni message', async () => {
+    await monter(<Panneau entity={lieu({ lat: '48.85', lng: '2.35' })} />);
+    expect(conteneur.querySelector('[data-field-state="invalid"]')).toBeNull();
+    expect(conteneur.textContent).not.toContain(fr['panneau.aVerifier']);
+  });
+
+  it('en lecture seule : champs verrouillés et pas de bouton de géolocalisation', async () => {
+    await monter(<Panneau entity={lieu({ lat: '48.85', lng: '2.35' })} isViewer />);
+    expect(champ('48.8566').readOnly).toBe(true);
+    expect(conteneur.textContent).not.toContain(fr['panneau.geolocaliser']);
+  });
+
+  it('hors lecture seule, le bouton de géolocalisation est là', async () => {
+    await monter(<Panneau entity={lieu()} />);
+    expect(conteneur.textContent).toContain(fr['panneau.geolocaliser']);
+  });
+});

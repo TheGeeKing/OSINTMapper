@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getFields, getRules, getIdentifierField, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
+import { getFields, getRules, getIdentifierField, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
 import { ERROR_KEYS } from './entityValidators.js';
 import fr from '../i18n/fr.js';
 import en from '../i18n/en.js';
@@ -124,5 +124,73 @@ describe('validation messages exist in every language', () => {
   });
   it('error keys are unique', () => {
     expect(new Set(ERROR_KEYS).size).toBe(ERROR_KEYS.length);
+  });
+});
+
+describe('field values (storage and normalization)', () => {
+  const def = (extra) => ({ key: 'k', kind: 'text', labelKey: 'x', ...extra });
+  it('reads from metadata.props by default and from metadata when asked', () => {
+    expect(readFieldValue({ props: { k: 'a' } }, def())).toBe('a');
+    expect(readFieldValue({ k: 'b' }, def({ storage: 'metadata' }))).toBe('b');
+    expect(readFieldValue({}, def())).toBe('');
+    expect(readFieldValue({}, def({ kind: 'multiselect' }))).toEqual([]);
+    expect(readFieldValue({ props: { k: false } }, def({ kind: 'bool' }))).toBe(false);
+  });
+  it('writes a copy, never the original, and keeps unrelated keys', () => {
+    const meta = { status: 'confirmed', props: { other: 1 } };
+    const next = writeFieldValue(meta, def(), 'v');
+    expect(next).toEqual({ status: 'confirmed', props: { other: 1, k: 'v' } });
+    expect(meta).toEqual({ status: 'confirmed', props: { other: 1 } });
+    expect(writeFieldValue({ lat: '1' }, def({ storage: 'metadata' }), 'z')).toEqual({ lat: '1', k: 'z' });
+  });
+  it('typing leaves the text untouched, commit normalizes and keeps the raw input', () => {
+    const d = def({ normalize: ['stripSpaces', 'uppercaseNoSep'] });
+    const typing = writeFieldValue({}, d, 'ab 12');
+    expect(typing.props.k).toBe('ab 12');
+    expect(typing.props_raw).toBeUndefined();
+    const done = writeFieldValue(typing, d, 'ab 12', { commit: true });
+    expect(done.props.k).toBe('AB12');
+    expect(done.props_raw).toEqual({ k: 'ab 12' });
+    const again = writeFieldValue(done, d, 'AB12', { commit: true });
+    expect(again.props_raw).toBeUndefined();
+  });
+  it('coordinates read and write lat and lng together', () => {
+    const d = def({ kind: 'coords', storage: 'metadata' });
+    expect(readFieldValue({ lat: '43.1', lng: '5.7' }, d)).toBe('43.1, 5.7');
+    expect(readFieldValue({ lat: '43.1' }, d)).toBe('');
+    expect(writeFieldValue({ address: 'x' }, d, '48.8566; 2.3522')).toEqual({ address: 'x', lat: '48.8566', lng: '2.3522' });
+    expect(writeFieldValue({ lat: '1', lng: '2' }, d, '')).toEqual({ lat: '', lng: '' });
+    // half-typed text must not wipe the stored point
+    expect(writeFieldValue({ lat: '1', lng: '2' }, d, '48.')).toEqual({ lat: '1', lng: '2' });
+  });
+  it('collectValues gives one entry per field', () => {
+    expect(collectValues('tech_mac', { props: { value: 'v', vendor: 'x' } }, schema)).toEqual({ value: 'v', note: '', vendor: 'x' });
+  });
+});
+
+describe('shipped location schema', () => {
+  it('keeps lat, lng and address where older cases and the map plugin read them', () => {
+    const fields = getFields('loc_address');
+    expect(fields.map(x => x.key)).toEqual(['gps', 'lat', 'lng', 'address']);
+    expect(fields.every(x => x.storage === 'metadata')).toBe(true);
+    expect(getFields('loc_gps')).toHaveLength(4);
+    expect(getFields('person_male')).toEqual([]);
+  });
+  it('has its own section heading, others get the generic one', () => {
+    expect(getSection('loc_city')).toEqual({ titleKey: 'panneau.section.localisation', icon: '📍' });
+    expect(getSection('tech_mac')).toEqual({ titleKey: 'panneau.section.specifiques', icon: '🧩' });
+  });
+  it('checks coordinates and flags out-of-range values', () => {
+    const ok = checkEntityProps('loc_gps', collectValues('loc_gps', { lat: '48.85', lng: '2.35' }));
+    expect(needsReview(ok)).toBe(false);
+    const bad = checkEntityProps('loc_gps', collectValues('loc_gps', { lat: '95', lng: '2.35' }));
+    expect(bad.lat.state).toBe('invalid');
+    expect(needsReview(bad)).toBe(true);
+    expect(checkEntityProps('loc_gps', collectValues('loc_gps', {})).lat.state).toBe('empty');
+  });
+  it('every label and placeholder key exists in fr, en and de', () => {
+    const keys = getFields('loc_address').flatMap(x => [x.labelKey, x.placeholderKey]).filter(Boolean);
+    keys.push(getSection('loc_address').titleKey, 'panneau.aVerifier', 'panneau.aVerifierAide');
+    for (const dict of [fr, en, de]) expect(keys.filter(k => !dict[k])).toEqual([]);
   });
 });

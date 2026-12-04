@@ -18,12 +18,80 @@ export const FIELD_KINDS = [
   'url', 'email', 'phone', 'country', 'coords', 'money', 'entityRef',
 ];
 
+/**
+ * Definitions. A field is stored in `metadata.props[key]` unless it says
+ * `storage: 'metadata'`, which keeps it at `metadata[key]` - the place older
+ * cases (and the map plugin) already read `lat`, `lng` and `address` from.
+ * `sectionKey` / `sectionIcon` retitle the panel section for that category.
+ */
 export const FIELD_SCHEMA = {
-  categories: {},
+  categories: {
+    location: {
+      sectionKey: 'panneau.section.localisation',
+      sectionIcon: '📍',
+      fields: [
+        { key: 'gps', kind: 'coords', storage: 'metadata', labelKey: 'panneau.champ.gps', placeholder: '43.1833, 5.7166', validate: 'coords' },
+        { key: 'lat', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.latitude', placeholder: '48.8566', validate: 'lat', half: true },
+        { key: 'lng', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.longitude', placeholder: '2.3522', validate: 'lng', half: true },
+        { key: 'address', kind: 'text', storage: 'metadata', labelKey: 'panneau.champ.adresse', placeholderKey: 'panneau.ph.adresse', action: 'geocode' },
+      ],
+    },
+  },
   subtypes: {},
 };
 
 const asEntry = (e) => (Array.isArray(e) ? { fields: e } : e || {});
+
+/** Panel section heading for a subtype: the category's own, else the generic one. */
+export function getSection(subtype, schema = FIELD_SCHEMA) {
+  const entry = asEntry(schema.categories?.[ALL_ITEMS[subtype]?.category]);
+  return { titleKey: entry.sectionKey || 'panneau.section.specifiques', icon: entry.sectionIcon || '🧩' };
+}
+
+/** Value of a field as the panel shows it. */
+export function readFieldValue(meta = {}, def) {
+  if (def.kind === 'coords') return meta.lat && meta.lng ? `${meta.lat}, ${meta.lng}` : '';
+  const v = def.storage === 'metadata' ? meta[def.key] : meta.props?.[def.key];
+  return v === undefined || v === null ? (def.kind === 'multiselect' ? [] : '') : v;
+}
+
+/**
+ * New metadata after the user changed one field. Pure: returns a copy.
+ * `commit` (on blur) also applies the field's normalizers and keeps what was
+ * typed in `props_raw` when they changed it.
+ */
+export function writeFieldValue(meta = {}, def, raw, { commit = false } = {}) {
+  if (def.kind === 'coords') {
+    const m = String(raw).match(/(-?\d+\.?\d*)\s*[,;\s]\s*(-?\d+\.?\d*)/);
+    if (m) return { ...meta, lat: m[1], lng: m[2] };
+    return raw ? meta : { ...meta, lat: '', lng: '' };
+  }
+  let value = raw;
+  let rawKept;
+  if (commit && typeof raw === 'string' && def.normalize) {
+    value = raw;
+    for (const n of [].concat(def.normalize)) {
+      const fn = NORMALIZERS[typeof n === 'string' ? n : n?.name];
+      if (fn) value = fn(value);
+    }
+    if (value !== raw) rawKept = raw;
+  }
+  if (def.storage === 'metadata') return { ...meta, [def.key]: value };
+  const props = { ...(meta.props || {}), [def.key]: value };
+  const next = { ...meta, props };
+  const prevRaw = { ...(meta.props_raw || {}) };
+  if (rawKept !== undefined) prevRaw[def.key] = rawKept;
+  else if (commit || raw === '') delete prevRaw[def.key];
+  if (Object.keys(prevRaw).length) next.props_raw = prevRaw; else delete next.props_raw;
+  return next;
+}
+
+/** `{ key: value }` for every field of a subtype, ready for checkEntityProps. */
+export function collectValues(subtype, meta = {}, schema = FIELD_SCHEMA) {
+  const out = {};
+  for (const def of getFields(subtype, schema)) out[def.key] = readFieldValue(meta, def);
+  return out;
+}
 
 /** Field definitions that apply to a subtype: category base, then subtype changes. */
 export function getFields(subtype, schema = FIELD_SCHEMA) {

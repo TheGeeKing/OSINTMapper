@@ -4,6 +4,8 @@ import { PluginErrorBoundary } from '../plugins/core/ErrorBoundary.jsx';
 import { getLocale, traduire, useT } from '../i18n';
 import { libellePlugin } from '../lib/constantesTraduites.js';
 import { safeUrl } from '../lib/safeUrl.js';
+import { getFields, getSection, writeFieldValue, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
+import EntityFieldInput from './EntityFieldInput.jsx';
 
 /** Extensions / MIME acceptés côté file picker (alignés sur le serveur). */
 const ACCEPT_IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
@@ -211,6 +213,48 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
   const meta = entity.metadata || {};
   const entityLinks = links.filter(l => l.from === selectedId || l.to === selectedId);
 
+  // Champs propres au type (voir docs/entity-field-schema.md). Le résultat de
+  // validation est dérivé à chaque rendu, jamais stocké : il ne peut pas vieillir.
+  const specificFields = getFields(entity.subtype);
+  const section = getSection(entity.subtype);
+  const fieldValues = collectValues(entity.subtype, meta);
+  const fieldResults = checkEntityProps(entity.subtype, fieldValues);
+  const toReview = needsReview(fieldResults);
+  const changeField = (def, value, commit = false) => {
+    if (commit) {
+      const next = writeFieldValue(meta, def, value, { commit: true });
+      if (JSON.stringify(next) === JSON.stringify(meta)) return;
+    }
+    updateEntity(selectedId, (e) => ({ metadata: writeFieldValue(e.metadata || {}, def, value, { commit }) }));
+  };
+  const geocode = async () => {
+    const query = meta.address || entity.description || '';
+    if (query.length < 5) { alert(tr('panneau.adresseCourte')); return; }
+    try {
+      const r = await fetch(`/api/geocode?q=${encodeURIComponent(normalizeAddress(query))}`);
+      const d = await r.json();
+      if (d[0]) upMeta({ lat: d[0].lat, lng: d[0].lon });
+      else alert(tr('panneau.adresseIntrouvable'));
+    } catch (err) { alert(tr('panneau.erreur', { message: err.message })); }
+  };
+  const renderField = (def) => (
+    <Fl key={def.key} label={tr(def.labelKey)} t={t}>
+      <EntityFieldInput def={def} value={fieldValues[def.key]} result={fieldResults[def.key]} t={t} tr={tr}
+        readOnly={isViewer} entities={entities} selfId={selectedId}
+        onChange={v => changeField(def, v)} onCommit={v => changeField(def, v, true)} />
+      {def.action === 'geocode' && !isViewer && (
+        <button onClick={geocode} style={{ marginTop: 8, width: '100%', padding: '8px 12px', background: '#10b98120', border: '1px solid #10b98140', borderRadius: 8, color: '#10b981', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>📍 {tr('panneau.geolocaliser')}</button>
+      )}
+    </Fl>
+  );
+  // Deux champs `half` consécutifs partagent une ligne (latitude / longitude).
+  const specificRows = [];
+  for (const def of specificFields) {
+    const last = specificRows[specificRows.length - 1];
+    if (def.half && last && last.length === 1 && last[0].half) last.push(def);
+    else specificRows.push([def]);
+  }
+
   // Toujours partir de l'entité courante (etat frais) pour ne pas écraser
   // d'autres champs metadata entre deux updates asynchrones.
   const upMeta = (patch) => updateEntity(selectedId, (e) => ({
@@ -389,6 +433,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
         <div style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entity.label}</div>
         <div style={{ fontSize: 11, color: t.textMuted }}>{cat?.icon} {cat?.label} · {info.label}</div>
       </div>
+      {toReview && <span title={tr("panneau.aVerifierAide")} style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: t.warning + "20", color: t.warning, whiteSpace: "nowrap" }}>⚠ {tr("panneau.aVerifier")}</span>}
       {/* Status badge */}
       {(() => { const s = STATUSES.find(s => s.id === (meta.status || 'unverified')); return s ? <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 6, background: s.color + '20', color: s.color, whiteSpace: 'nowrap' }}>{s.icon} {tr('statut.' + s.id)}</span> : null; })()}
     </div>
@@ -434,6 +479,13 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
           </Fl>
 
         </Section>
+        {specificFields.length > 0 && (
+          <Section t={t} title={tr(section.titleKey)} icon={section.icon}>
+            {specificRows.map(row => row.length === 1
+              ? renderField(row[0])
+              : <div key={row.map(d => d.key).join()} style={{ display: "flex", gap: 8 }}>{row.map(renderField)}</div>)}
+          </Section>
+        )}
         <Section t={t} title={tr('panneau.section.classification')} icon="🔒">
           {/* Status */}
           <Fl label={tr('panneau.champ.statut')} t={t}>
@@ -610,29 +662,6 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
           </Fl>
 
         </Section>
-        {/* Réservée aux lieux : sur les autres entités, l'intitulé restait
-            seul, sans un seul champ dessous. */}
-        {entity.type === 'location' && (
-        <Section t={t} title={tr('panneau.section.localisation')} icon="📍">
-            <Fl label={tr('panneau.champ.gps')} t={t}><input value={meta.lat && meta.lng ? `${meta.lat}, ${meta.lng}` : ''} readOnly={isViewer} onChange={e => { const v = e.target.value; const m = v.match(/(-?\d+\.?\d*)\s*[,;\s]\s*(-?\d+\.?\d*)/); if (m) upMeta({ lat: m[1], lng: m[2] }); else if (!v) upMeta({ lat: '', lng: '' }); }} placeholder="43.1833, 5.7166" style={inp(t)} /></Fl>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Fl label={tr('panneau.champ.latitude')} t={t}><input value={meta.lat || ''} readOnly={isViewer} onChange={e => upMeta({ lat: e.target.value })} placeholder="48.8566" style={inp(t)} /></Fl>
-              <Fl label={tr('panneau.champ.longitude')} t={t}><input value={meta.lng || ''} readOnly={isViewer} onChange={e => upMeta({ lng: e.target.value })} placeholder="2.3522" style={inp(t)} /></Fl>
-            </div>
-            <Fl label={tr('panneau.champ.adresse')} t={t}><input value={meta.address || ''} readOnly={isViewer} onChange={e => upMeta({ address: e.target.value })} placeholder={tr('panneau.ph.adresse')} style={inp(t)} /></Fl>
-            {!isViewer && <button onClick={async () => {
-              const query = meta.address || entity.description || '';
-              if (query.length < 5) { alert(tr('panneau.adresseCourte')); return; }
-              try {
-                const r = await fetch(`/api/geocode?q=${encodeURIComponent(normalizeAddress(query))}`);
-                const d = await r.json();
-                if (d[0]) upMeta({ lat: d[0].lat, lng: d[0].lon });
-                else alert(tr('panneau.adresseIntrouvable'));
-              } catch (err) { alert(tr('panneau.erreur', { message: err.message })); }
-            }} style={{ width: '100%', padding: '8px 12px', background: '#10b98120', border: '1px solid #10b98140', borderRadius: 8, color: '#10b981', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>📍 {tr('panneau.geolocaliser')}</button>}
-
-        </Section>
-        )}
         <Section t={t} title={tr('panneau.section.apparence')} icon="🎨">
           {/* Color */}
           <Fl label={tr('panneau.champ.couleur')} t={t}><div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{COLORS.map(c => <button key={c} disabled={isViewer} onClick={() => updateEntity(selectedId, { color: c })} style={{ width: 20, height: 20, borderRadius: 4, background: c, border: entity.color === c ? '2px solid #fff' : '2px solid transparent', cursor: isViewer ? 'default' : 'pointer' }} />)}</div></Fl>
