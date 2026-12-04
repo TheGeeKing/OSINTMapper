@@ -83,8 +83,9 @@ router.post('/login', async (req, res) => {
     await prisma.auditLog.create({ data: { action: 'auth:login', userId: user.id, ip: req.ip } });
 
     res.cookie('token', token, { ...COOKIE_OPTS, maxAge: 86400000 });
+    // Le jeton ne figure PAS dans le corps : il vit dans le cookie httpOnly,
+    // hors de portée d'un script injecté (XSS).
     res.json({
-      token,
       user: { id: user.id, username: user.username, displayName: user.displayName, role: user.role },
     });
   } catch (e) {
