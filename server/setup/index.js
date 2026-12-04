@@ -73,6 +73,14 @@ export function validerComptes(admin, autres = []) {
 }
 
 function ecrireEnv({ dossierDonnees, cheminBase, port, secret, origine }) {
+  // Chaque valeur est interpolée telle quelle dans le .env : un retour à la
+  // ligne (ou un guillemet dans DATABASE_URL) y injecterait une variable de son
+  // choix, par exemple un second JWT_SECRET connu de l'attaquant.
+  for (const [nom, valeur] of Object.entries({ dossierDonnees, cheminBase, port, origine })) {
+    if (valeur != null && /[\r\n"]/.test(String(valeur))) {
+      throw new Error(`Valeur invalide pour ${nom} : retour à la ligne ou guillemet interdit.`);
+    }
+  }
   const contenu = `# Généré par l'installateur OSINTMapper le ${new Date().toISOString()}.
 # Ce fichier contient le secret de session : ne pas le versionner, ne pas le partager.
 
