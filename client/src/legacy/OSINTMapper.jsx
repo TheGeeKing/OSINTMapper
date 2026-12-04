@@ -755,14 +755,17 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       if(multiSelection.length>0)setMultiSelection([]);
     }
     // Delete key
-    if(e.key==="Delete"&&!editingLabel&&!editingPostit){
+    if(e.key==="Delete"&&!editingLabel&&!editingPostit&&!(["INPUT","TEXTAREA","SELECT"].includes(e.target?.tagName)||e.target?.isContentEditable)){
       if(selectedId){deleteEntity(selectedId);return;}
       if(selectedLinkId){deleteLink(selectedLinkId);return;}
       if(selectedStickerId){deleteSticker(selectedStickerId);return;}
       if(selectedPostitId){deletePostit(selectedPostitId);return;}
     }
     // Ctrl+A select all
-    if(e.key==="a"&&(e.ctrlKey||e.metaKey)){
+    if((e.key==="a"||e.key==="A")&&(e.ctrlKey||e.metaKey)){
+      // Dans un champ de saisie, Ctrl+A doit sélectionner le texte, pas le graphe.
+      const tag=e.target?.tagName;
+      if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||e.target?.isContentEditable)return;
       e.preventDefault();
       setMultiSelection(entities.map(ent=>ent.id));
     }
