@@ -26,8 +26,10 @@ marked.setOptions({
  * aucun besoin d'éléments interactifs.
  */
 const PURIFY_OPTS = {
-  FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'option', 'label'],
-  FORBID_ATTR: ['formaction', 'action'],
+  // `style` : DOMPurify laisse passer <style> et l'attribut style, ce qui permet
+  // à une doc de recouvrir l'interface (superposition de faux écrans, clickjacking).
+  FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'option', 'label', 'style'],
+  FORBID_ATTR: ['formaction', 'action', 'style'],
 };
 
 // Les liens d'une doc pointent vers l'extérieur : nouvelle fenêtre, et `noopener`
