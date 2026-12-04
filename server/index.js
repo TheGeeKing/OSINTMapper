@@ -147,6 +147,17 @@ const uploadLimiter = rateLimit({
   keyGenerator: (req) => req.user?.id || req.ip,
   message: { code: 'too_many_uploads', error: 'Trop de pièces jointes déposées. Réessayez dans quelques minutes.' },
 });
+/**
+ * Proxys géocodage / itinéraire : 30 par minute et par compte. Ils relaient vers
+ * Nominatim et OSRM, dont la politique d'usage est stricte (≈ 1 requête/s) :
+ * un seul utilisateur pouvait faire bannir l'IP du serveur pour toute l'équipe.
+ */
+const proxyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  message: { code: 'too_many_requests', error: 'Trop de requêtes' },
+});
 const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 600, message: { code: 'too_many_requests', error: 'Trop de requêtes' } });
 
 app.use('/api/', apiLimiter);
@@ -309,7 +320,7 @@ const parseLatLng = (s) => {
  * et `/api/route` valide ses coordonnées avant interpolation - sans quoi
  * `from`/`to` injectaient des segments de chemin dans l'URL OSRM.
  */
-app.get('/api/geocode', requireAuthMw, async (req, res) => {
+app.get('/api/geocode', requireAuthMw, proxyLimiter, async (req, res) => {
   const q = req.query.q;
   if (!q || typeof q !== 'string') return res.json([]);
   // Une adresse ne fait pas 5 000 caractères : plafonner évite de faire porter
@@ -326,7 +337,7 @@ app.get('/api/geocode', requireAuthMw, async (req, res) => {
 });
 
 // OSRM route proxy (for road distance calculation)
-app.get('/api/route', requireAuthMw, async (req, res) => {
+app.get('/api/route', requireAuthMw, proxyLimiter, async (req, res) => {
   const from = parseLatLng(req.query.from);
   const to = parseLatLng(req.query.to);
   if (!from || !to) return res.status(400).json({ code: 'bad_coords', error: 'Coordonnées invalides' });
