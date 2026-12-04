@@ -106,6 +106,28 @@ describe('champs propres au type', () => {
     expect(updateEntity.mock.calls.at(-1)[1](renomme).label).toBeUndefined();
   });
 
+  it('champs libres : ajouter, saisir, marquer sensible, retirer', async () => {
+    const updateEntity = vi.fn();
+    const avec = { ...personne, metadata: { custom_rows: [{ id: 'a', key: 'Pointure', value: '43', sensitive: false }] } };
+    await monter(<Panneau entity={avec} updateEntity={updateEntity} />);
+    expect(conteneur.querySelectorAll('[data-custom-row]')).toHaveLength(1);
+    const clic = async (el) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await clic(conteneur.querySelector('[data-custom-add]'));
+    expect(updateEntity.mock.calls.at(-1)[1](avec).metadata.custom_rows).toHaveLength(2);
+    await clic(conteneur.querySelector('[data-custom-sensitive]'));
+    expect(updateEntity.mock.calls.at(-1)[1](avec).metadata.custom_rows[0].sensitive).toBe(true);
+    await saisir(champ(fr['panneau.libre.valeur']), '44');
+    expect(updateEntity.mock.calls.at(-1)[1](avec).metadata.custom_rows[0].value).toBe('44');
+    await clic(conteneur.querySelector('[data-custom-remove]'));
+    expect(updateEntity.mock.calls.at(-1)[1](avec).metadata.custom_rows).toBeUndefined();
+  });
+
+  it('champs libres : en lecture seule, pas de bouton ni de section vide', async () => {
+    await monter(<Panneau entity={personne} isViewer />);
+    expect(conteneur.querySelector('[data-custom-add]')).toBeNull();
+    expect(conteneur.querySelector('[data-custom-row]')).toBeNull();
+  });
+
   it("une nationalité invalide est signalée dans la fiche", async () => {
     await monter(<Panneau entity={{ ...personne, metadata: { props: { nationality: 'ZZ' } } }} />);
     expect(conteneur.querySelector('[data-field-state="invalid"]').textContent).toContain(fr['val.country.unknown']);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getFields, getRules, getIdentifierField, followIdentifier, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
+import { getFields, getRules, getIdentifierField, followIdentifier, readCustomRows, writeCustomRows, filledCustomRows, newCustomRow, getSection, readFieldValue, writeFieldValue, collectValues, checkEntityProps, needsReview, lintSchema, FIELD_SCHEMA } from './entityFields.js';
 import { ERROR_KEYS } from './entityValidators.js';
 import { ALL_ITEMS } from './constants.jsx';
 import fr from '../i18n/fr.js';
@@ -421,5 +421,18 @@ describe('followIdentifier', () => {
     expect(followIdentifier({ subtype: sub, label: 'a@b.c' }, idf, 'a@b.c', '  ')).toBeNull();
     expect(followIdentifier({ subtype: sub, label: 'a@b.c' }, idf, 'a@b', 'a@b.c')).toBeNull();
     expect(followIdentifier(null, idf, '', 'v')).toBeNull();
+  });
+});
+
+describe('free rows', () => {
+  it('reads defensively, ignoring junk and filling ids', () => {
+    expect(readCustomRows({})).toEqual([]);
+    expect(readCustomRows({ custom_rows: 'x' })).toEqual([]);
+    expect(readCustomRows({ custom_rows: [null, { key: 'Pointure', value: 43 }] })).toEqual([{ id: 'r1', key: 'Pointure', value: '43', sensitive: false }]);
+  });
+  it('filled rows need a key or a value; writing an empty list removes the property', () => {
+    const meta = writeCustomRows({ a: 1 }, [newCustomRow('x'), { id: 'y', key: 'k', value: '', sensitive: true }]);
+    expect(filledCustomRows(meta).map(r => r.id)).toEqual(['y']);
+    expect(writeCustomRows(meta, [])).toEqual({ a: 1 });
   });
 });

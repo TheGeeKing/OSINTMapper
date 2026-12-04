@@ -1436,4 +1436,10 @@ export default {
   'pdf.expurge': 'GESCHWÄRZTER EXPORT: {n} Wert(e) maskiert',
   'pdf.expurgeNote': 'Sensible Felder sind maskiert. Freitext wird nur von den exakt maskierten Werten bereinigt.',
   'pdf.champsSpecifiques': 'Typspezifische Felder',
+  'panneau.section.libres': 'Freie Felder',
+  'panneau.libre.ajouter': 'Feld hinzufügen',
+  'panneau.libre.cle': 'Feldname',
+  'panneau.libre.valeur': 'Wert',
+  'panneau.libre.sensible': 'Sensibel: im geschwärzten Export maskiert',
+  'panneau.libre.retirer': 'Dieses Feld entfernen',
 };

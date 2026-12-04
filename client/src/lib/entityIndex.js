@@ -7,7 +7,7 @@
  */
 import { ALL_ITEMS } from './constants.jsx';
 import { NORMALIZERS } from './entityValidators.js';
-import { getFields, readFieldValue } from './entityFields.js';
+import { getFields, readFieldValue, filledCustomRows } from './entityFields.js';
 
 /**
  * Validators that mean "this value identifies something in the world". Two
@@ -135,6 +135,7 @@ function haystack(entity) {
     if (v === '' || v == null) continue;
     rows.push({ text: String(v), labelKey: def.labelKey, identifier: idKeys.has(def.key) && (def.identifier || !!matchType(def)) });
   }
+  for (const r of filledCustomRows(meta)) rows.push({ text: r.value, label: r.key, labelKey: 'panneau.section.libres' });
   for (const t of meta.tags || []) rows.push({ text: t, labelKey: 'panneau.champ.tags' });
   for (const a of meta.aliases || []) rows.push({ text: a, labelKey: 'panneau.champ.alias' });
   if (meta.address) rows.push({ text: meta.address, labelKey: 'panneau.champ.adresse' });
@@ -147,7 +148,7 @@ function haystack(entity) {
  * Find entities by name or by any field value.
  * A phone typed as "+33 6 12 34 56 78" finds "+33612345678", and "gare" finds "Gare".
  * Returns `[{ entity, score, where: { labelKey, value } | null }]`, best first;
- * `where` is null when the name itself matched.
+ * `where` is null when the name itself matched; it carries `label` (the row's own name) for free rows.
  */
 export function searchEntities(entities, query, { limit = 30, minLength = 2 } = {}) {
   const q = fold(String(query ?? '').trim());
@@ -171,7 +172,7 @@ export function searchEntities(entities, query, { limit = 30, minLength = 2 } = 
       const part = text.includes(q) || (qc.length >= MIN_TOKEN && textC.includes(qc));
       if (!exact && !part) continue;
       const score = row.weak ? 10 : exact ? (row.identifier ? 95 : 70) : row.identifier ? 50 : 30;
-      offer(score, { labelKey: row.labelKey, value: row.text });
+      offer(score, { labelKey: row.labelKey, ...(row.label ? { label: row.label } : {}), value: row.text });
     }
     if (best) results.push(best);
   }

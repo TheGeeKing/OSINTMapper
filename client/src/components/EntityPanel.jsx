@@ -4,7 +4,7 @@ import { PluginErrorBoundary } from '../plugins/core/ErrorBoundary.jsx';
 import { getLocale, traduire, useT } from '../i18n';
 import { libellePlugin } from '../lib/constantesTraduites.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { getFields, getSection, writeFieldValue, followIdentifier, readFieldValue, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
+import { getFields, getSection, writeFieldValue, followIdentifier, readFieldValue, readCustomRows, writeCustomRows, newCustomRow, collectValues, checkEntityProps, needsReview } from '../lib/entityFields.js';
 import EntityFieldInput from './EntityFieldInput.jsx';
 import { findRelated } from '../lib/entityIndex.js';
 
@@ -235,6 +235,12 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
       return label == null ? { metadata } : { metadata, label };
     });
   };
+  // Champs libres : lignes clé/valeur ajoutées à la main, sur n'importe quel type.
+  const customRows = readCustomRows(meta);
+  const editRows = (fn) => updateEntity(selectedId, (e) => ({ metadata: writeCustomRows(e.metadata || {}, fn(readCustomRows(e.metadata))) }));
+  const addCustomRow = () => editRows(rows => [...rows, newCustomRow('r' + Date.now().toString(36) + rows.length)]);
+  const patchCustomRow = (id, patch) => editRows(rows => rows.map(r => (r.id === id ? { ...r, ...patch } : r)));
+  const removeCustomRow = (id) => editRows(rows => rows.filter(r => r.id !== id));
   const geocode = async () => {
     const query = meta.address || entity.description || '';
     if (query.length < 5) { alert(tr('panneau.adresseCourte')); return; }
@@ -487,6 +493,21 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
           </Fl>
 
         </Section>
+        {(customRows.length > 0 || !isViewer) && (
+          <Section t={t} title={tr('panneau.section.libres')} icon="🗒️">
+            {customRows.map(r => (
+              <div key={r.id} data-custom-row style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input value={r.key} readOnly={isViewer} placeholder={tr('panneau.libre.cle')} aria-label={tr('panneau.libre.cle')} onChange={e => patchCustomRow(r.id, { key: e.target.value })} style={{ ...inp(t), flex: '0 0 34%', minWidth: 0 }} />
+                <input value={r.value} readOnly={isViewer} placeholder={tr('panneau.libre.valeur')} aria-label={tr('panneau.libre.valeur')} onChange={e => patchCustomRow(r.id, { value: e.target.value })} style={{ ...inp(t), flex: 1, minWidth: 0 }} />
+                {!isViewer && <>
+                  <button type="button" data-custom-sensitive aria-pressed={r.sensitive} title={tr('panneau.libre.sensible')} onClick={() => patchCustomRow(r.id, { sensitive: !r.sensitive })} style={{ background: r.sensitive ? t.warning + '30' : 'transparent', border: `1px solid ${r.sensitive ? t.warning : t.border}`, borderRadius: 6, cursor: 'pointer', padding: '4px 6px', fontSize: 12 }}>🔒</button>
+                  <button type="button" data-custom-remove title={tr('panneau.libre.retirer')} aria-label={tr('panneau.libre.retirer')} onClick={() => removeCustomRow(r.id)} style={{ background: 'transparent', border: 'none', color: t.textMuted, cursor: 'pointer', fontSize: 14 }}>✕</button>
+                </>}
+              </div>
+            ))}
+            {!isViewer && <button type="button" data-custom-add onClick={addCustomRow} style={{ padding: '7px 12px', background: 'transparent', border: `1px dashed ${t.border}`, borderRadius: 8, color: t.textSecondary, cursor: 'pointer', fontSize: 12 }}>＋ {tr('panneau.libre.ajouter')}</button>}
+          </Section>
+        )}
         {specificFields.length > 0 && (
           <Section t={t} title={tr(section.titleKey)} icon={section.icon}>
             {specificRows.map(row => row.length === 1

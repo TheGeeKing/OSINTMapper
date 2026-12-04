@@ -1436,4 +1436,10 @@ export default {
   'pdf.expurge': 'REDACTED EXPORT: {n} value(s) masked',
   'pdf.expurgeNote': 'Sensitive fields are masked. Free text is only scrubbed of the exact values masked elsewhere.',
   'pdf.champsSpecifiques': 'Type-specific fields',
+  'panneau.section.libres': 'Free fields',
+  'panneau.libre.ajouter': 'Add a field',
+  'panneau.libre.cle': 'Field name',
+  'panneau.libre.valeur': 'Value',
+  'panneau.libre.sensible': 'Sensitive: masked in the redacted export',
+  'panneau.libre.retirer': 'Remove this field',
 };

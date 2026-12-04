@@ -179,3 +179,11 @@ describe('searchEntities', () => {
     expect(searchEntities(all, 'zzzzzz')).toEqual([]);
   });
 });
+
+describe('free rows in search', () => {
+  it('finds a value typed in a free row and names the row', () => {
+    const e = ent('person_male', 'Bob', {}, { metadata: { custom_rows: [{ id: 'a', key: 'Pointure', value: '43', sensitive: false }, { id: 'b', key: 'Tatouage', value: 'dragon sur le bras', sensitive: false }] } });
+    const r = searchEntities([e], 'dragon');
+    expect(r[0].where).toMatchObject({ label: 'Tatouage', value: 'dragon sur le bras' });
+  });
+});

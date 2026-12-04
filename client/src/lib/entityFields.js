@@ -122,6 +122,32 @@ export function followIdentifier(entity, def, before, after) {
 }
 
 /**
+ * Free key/value rows, offered on every entity next to the schema fields
+ * (docs/entity-field-schema.md, "custom"). Stored as an ordered array in
+ * `metadata.custom_rows`: `[{ id, key, value, sensitive }]`. Rows are never
+ * validated; `sensitive` makes the export mask the value.
+ */
+export function readCustomRows(meta = {}) {
+  const rows = Array.isArray(meta?.custom_rows) ? meta.custom_rows : [];
+  return rows
+    .map((r, i) => (r && typeof r === 'object' ? { id: r.id ?? `r${i}`, key: String(r.key ?? ''), value: String(r.value ?? ''), sensitive: !!r.sensitive } : null))
+    .filter(Boolean);
+}
+
+/** Rows filled in enough to be searched and exported (a key or a value). */
+export const filledCustomRows = (meta) => readCustomRows(meta).filter(r => r.key.trim() || r.value.trim());
+
+/** Metadata with `rows` as the free rows; an empty list removes the property. */
+export function writeCustomRows(meta = {}, rows = []) {
+  const next = { ...meta };
+  if (rows.length) next.custom_rows = rows; else delete next.custom_rows;
+  return next;
+}
+
+/** A new empty row; `id` must be unique within the entity. */
+export const newCustomRow = (id) => ({ id, key: '', value: '', sensitive: false });
+
+/**
  * Check every filled field of an entity. Returns `{ [key]: Result }` with one
  * entry per schema field plus the cross-field rule failures. Derived on
  * demand, never stored, so it cannot go stale.

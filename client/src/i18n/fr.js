@@ -1452,4 +1452,10 @@ export default {
   'pdf.expurge': 'EXPORT EXPURGÉ : {n} valeur(s) masquée(s)',
   'pdf.expurgeNote': 'Les champs sensibles sont masqués. Les textes libres ne sont expurgés que des valeurs exactes déjà masquées.',
   'pdf.champsSpecifiques': 'Champs spécifiques',
+  'panneau.section.libres': 'Champs libres',
+  'panneau.libre.ajouter': 'Ajouter un champ',
+  'panneau.libre.cle': 'Nom du champ',
+  'panneau.libre.valeur': 'Valeur',
+  'panneau.libre.sensible': 'Sensible : masqué à l’export expurgé',
+  'panneau.libre.retirer': 'Retirer ce champ',
 };
