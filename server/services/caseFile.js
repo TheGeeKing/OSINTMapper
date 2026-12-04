@@ -78,24 +78,22 @@ export async function saveCaseFile(caseId, data, opts = {}) {
   const tmpPath = filePath + '.tmp';
   const bakPath = filePath + '.bak';
 
-  // Atomic write: write to tmp, backup old, rename tmp to final
-  fs.writeFileSync(tmpPath, content, 'utf8');
+  // Écriture atomique : tmp (fsync) → sauvegarde de l'ancien → rename. L'autre
+  // variante (.json/.enc) n'est supprimée qu'APRÈS le rename : la supprimer avant
+  // laissait l'enquête sans aucun fichier si le rename échouait.
+  const fd = fs.openSync(tmpPath, 'w');
+  try { fs.writeFileSync(fd, content, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 
-  // Backup existing file before replacing
   if (fs.existsSync(filePath)) {
     try { fs.copyFileSync(filePath, bakPath); } catch (e) { /* best effort */ }
   }
 
-  // Remove old files (might have different extension)
-  const jsonPath = path.join(CASES_DIR, `${caseId}.json`);
-  const encPath = path.join(CASES_DIR, `${caseId}.enc`);
-  if (fs.existsSync(jsonPath) && jsonPath !== filePath) fs.unlinkSync(jsonPath);
-  if (fs.existsSync(encPath) && encPath !== filePath) fs.unlinkSync(encPath);
-
-  // Atomic rename
   fs.renameSync(tmpPath, filePath);
 
-  return { filePath, ext, size: content.length };
+  const other = path.join(CASES_DIR, `${caseId}${ext === '.enc' ? '.json' : '.enc'}`);
+  if (fs.existsSync(other)) fs.unlinkSync(other);
+
+  return { filePath, ext, size: Buffer.byteLength(content) };
 }
 
 /**
@@ -116,8 +114,16 @@ export async function loadCaseFile(caseId, password = null) {
   else if (fs.existsSync(jsonPath)) { filePath = jsonPath; isEncrypted = false; }
   else return null; // No file - case has no data yet
 
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const parsed = JSON.parse(raw);
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (e) {
+    // Fichier tronqué (coupure pendant l'écriture) : la dernière sauvegarde vaut
+    // mieux qu'une enquête illisible.
+    const bak = `${filePath}.bak`;
+    if (!fs.existsSync(bak)) throw e;
+    parsed = JSON.parse(fs.readFileSync(bak, 'utf8'));
+  }
 
   if (isEncrypted) {
     if (!password) throw new Error('PASSWORD_REQUIRED');
@@ -223,7 +229,7 @@ export async function importCaseFile(caseId, buffer, password = null) {
     return { data, encrypted: true };
   } else {
     // Plain JSON - might have version/meta/entities or be the raw data
-    const data = parsed.version ? parsed : buildCaseData(parsed.meta, parsed.entities, parsed.links, parsed.stickers, parsed.postits);
+    const data = parsed.version ? parsed : buildCaseData(parsed.meta, parsed.entities, parsed.links, parsed.stickers, parsed.postits, parsed.timeline);
     await saveCaseFile(caseId, data, { encrypted: false });
     return { data, encrypted: false };
   }
