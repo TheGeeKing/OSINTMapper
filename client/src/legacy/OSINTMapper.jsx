@@ -26,6 +26,7 @@ let runtimePluginsReady = false;
 import { LINK_STRENGTHS, getStrengthFromConfidence } from "../lib/constants.jsx";
 import { useConstantes, libellePlugin, nomPlugin } from "../lib/constantesTraduites.js";
 import { searchEntities } from "../lib/entityIndex.js";
+import { buildCaseJson } from "../lib/caseExport.js";
 import UnlockPrompt from "../components/UnlockPrompt";
 import { api } from "../lib/api";
 import { useT, useLangue, getLocale, traduire, LANGUES } from "../i18n";
@@ -333,6 +334,8 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  // Export PDF / JSON : champs sensibles masqués (voir lib/redaction.js). Désactivé par défaut.
+  const [exportRedacted, setExportRedacted] = useState(false);
   const [openCats, setOpenCats] = useState(new Set());
   const [favorites, setFavorites] = useState(new Set());
   // null = fermée, 'full' = frise plein écran, 'mini' = panneau compact.
@@ -1041,7 +1044,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   },[timeline,entities,links,lobbyMode,collab.remoteHistory]);
 
   // Leaflet map is now a plugin (see plugins/map/Panel.jsx)
-  const exportJSON=()=>{const d={version:"5.0",caseInfo,entities,links,stickers,postits,exportedAt:new Date().toISOString()};const b=new Blob([JSON.stringify(d,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`${caseInfo.title||"OSINTMapper"}.json`;a.click();};
+  const exportJSON=()=>{const d=buildCaseJson({caseInfo,entities,links,stickers,postits,redact:exportRedacted,note:tr('pdf.expurgeNote')});const b=new Blob([JSON.stringify(d,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`${caseInfo.title||"OSINTMapper"}${exportRedacted?`-${tr('menu.suffixeExpurge')}`:""}.json`;a.click();};
 
   // Archive complète : contrairement à l'export JSON, elle est bâtie par le
   // serveur - lui seul détient les pièces jointes, que le client ne connaît que
@@ -1066,8 +1069,8 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // aucun état avec le graphe, et qu'on ne pouvait ni lire ni modifier sans
   // traverser le monolithe.
   const exportPDF = useCallback(
-    () => exporterPdf({ entities, links, stickers, timeline, caseInfo, canvasEl: canvasRef.current, theme: t, tr }),
-    [entities, links, stickers, timeline, caseInfo, t, tr],
+    () => exporterPdf({ entities, links, stickers, timeline, caseInfo, canvasEl: canvasRef.current, theme: t, tr, redact: exportRedacted }),
+    [entities, links, stickers, timeline, caseInfo, t, tr, exportRedacted],
   );
 
   // L'import remplaçait l'état local sans jamais toucher au doc : en
@@ -1364,9 +1367,12 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                     const {debut,etapes}=buildReplay(grapheComplet);
                     return etapes.length?debut:0;   // 0 : rejeu impossible, la barre l'explique
                   }) },
-                !isViewer && { id:'pdf', section:tr('menu.section.export'), icon:'📄', label:tr('menu.rapportPdf'), onClick:exportPDF },
-                !isViewer && { id:'json', icon:'📦', label:tr('menu.donneesJson'), hint:tr('menu.hint.json'), onClick:exportJSON },
-                !isViewer && { id:'archive', icon:'🗄️', label:tr('menu.archiveComplete'), hint:tr('menu.hint.archive'), onClick:exportArchive },
+                !isViewer && { id:'pdf', section:tr('menu.section.export'), icon:'📄', label:tr('menu.rapportPdf')+(exportRedacted?` (${tr('menu.suffixeExpurge')})`:''), onClick:exportPDF },
+                !isViewer && { id:'json', icon:'📦', label:tr('menu.donneesJson')+(exportRedacted?` (${tr('menu.suffixeExpurge')})`:''), hint:tr('menu.hint.json'), onClick:exportJSON },
+                // L'archive sert à restaurer un dossier : l'expurger la rendrait inutilisable, et
+                // la laisser cliquable laisserait croire qu'elle est masquée.
+                !isViewer && { id:'archive', icon:'🗄️', label:tr('menu.archiveComplete'), hint:exportRedacted?tr('menu.hint.archiveExpurge'):tr('menu.hint.archive'), disabled:exportRedacted, onClick:exportArchive },
+                !isViewer && { id:'redact', icon:'🙈', label:tr('menu.exportExpurge'), hint:tr('menu.hint.exportExpurge'), active:exportRedacted, onClick:()=>setExportRedacted(v=>!v) },
                 // Action destructrice : dernière catégorie, en rouge - elle
                 // voisinait la bascule d'anonymisation dans l'ancienne barre.
                 !isViewer && { id:'reset', section:tr('menu.section.danger'), icon:'🗑️', label:tr('menu.toutEffacer'), danger:true,

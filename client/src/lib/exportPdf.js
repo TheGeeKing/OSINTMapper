@@ -3,6 +3,8 @@ import html2canvas from 'html2canvas';
 import { getLocale } from "../i18n";
 import { getStrengthFromConfidence } from './constants.jsx';
 import { traduireConstantes } from './constantesTraduites.js';
+import { redactCase } from './redaction.js';
+import { fieldRows } from './caseExport.js';
 
 /**
  * Rapport PDF d'une enquête.
@@ -20,14 +22,23 @@ import { traduireConstantes } from './constantesTraduites.js';
  * @param {object}      p.caseInfo   titre et description de l'enquête
  * @param {HTMLElement} p.canvasEl   conteneur du graphe, pour la capture d'écran
  * @param {object}      p.theme      palette courante (jetons de couleur)
+ * @param {boolean}     p.redact     masque les champs sensibles (voir lib/redaction.js)
  */
 /**
  * @param tr fonction de traduction, fournie par l'appelant : ce module n'est
  *           pas un composant et ne peut pas lire le contexte React. Le repli
  *           rend la clé, visible donc corrigeable.
  */
-export async function exporterPdf({ entities = [], links = [], stickers = [], timeline = [], caseInfo = {}, canvasEl = null, theme = {}, tr = (k) => k }) {
+export async function exporterPdf({ entities = [], links = [], stickers = [], timeline = [], caseInfo = {}, canvasEl = null, theme = {}, tr = (k) => k, redact = false }) {
   const t = theme;
+  // Expurgation faite ICI, une fois, avant toute mise en page : le nom d'une
+  // entité, la table de synthèse et la chronologie lisent les mêmes données.
+  let masked = 0;
+  if (redact) {
+    const r = redactCase({ entities, links, caseInfo, timeline });
+    ({ entities, links, caseInfo, timeline, masked } = r);
+  }
+  const byId = new Map(entities.map(e => [e.id, e]));
   // Le catalogue est de la donnée en français : sans cette vue traduite, un
   // rapport exporté depuis l'interface anglaise ou allemande affichait encore
   // « Téléphone » et « Propriétaire de » dans ses tableaux.
@@ -62,7 +73,7 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
    * de suspension et le symbole euro - dont le pied de page de cet export même
    * fait usage.
    */
-  const WINANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•--˜™š›œžŸ';
+  const WINANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
   const HORS_WINANSI = new RegExp(`[^\\n\\x20-\\xFF${WINANSI_EXTRA}]`, 'g');
   const sansHorsLatin1 = (v) => typeof v === 'string'
     ? v.replace(HORS_WINANSI, '').replace(/[^\S\n]{2,}/g, ' ').trim()
@@ -74,7 +85,7 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
   // mesurer une chaîne qui ne sera pas celle imprimée fausse les retours.
   const wrapText=(text,maxW,fontSize)=>{pdf.setFontSize(fontSize);return pdf.splitTextToSize(sansHorsLatin1(text||""),maxW);};
   // Footer on every page
-  const addFooter=(pageNum)=>{pdf.setFontSize(7);muted();pdf.text(`OSINTMapper v0.1 - ${caseInfo.title||"Export"} - ${fmtD(now)}`,M,H-8);pdf.text(`${pageNum}`,W-M,H-8,{align:"right"});};
+  const addFooter=(pageNum)=>{pdf.setFontSize(7);muted();pdf.text(`OSINTMapper v0.1 - ${caseInfo.title||"Export"} - ${fmtD(now)}${redact?` - ${tr('menu.suffixeExpurge')}`:""}`,M,H-8);pdf.text(`${pageNum}`,W-M,H-8,{align:"right"});};
 
   // ═══ PAGE 1: COVER + GRAPH CAPTURE ═══
   // Background
@@ -94,6 +105,12 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
   pdf.setFontSize(9);pdf.setTextColor(100,110,130);
   pdf.text(`Date: ${fmtD(now)}`,W/2,95,{align:"center"});
   pdf.text(`${entities.length} entites  |  ${links.length} liens  |  ${stickers.length} stickers`,W/2,101,{align:"center"});
+  if(redact){
+    pdf.setFontSize(10);pdf.setFont(undefined,"bold");pdf.setTextColor(239,68,68);
+    pdf.text(tr('pdf.expurge',{n:masked}),W/2,107,{align:"center"});pdf.setFont(undefined,"normal");
+    pdf.setFontSize(7);pdf.setTextColor(140,150,168);
+    pdf.text(wrapText(tr('pdf.expurgeNote'),CW,7),W/2,H-16,{align:"center"});
+  }
 
   // Graph capture
   try{
@@ -221,9 +238,27 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
       y+=3;
     }
 
+    // Champs propres au type (schéma) : libellés lisibles, valeurs déjà expurgées si besoin.
+    const specifics=fieldRows(ent,{tr,byId});
+    if(specifics.length>0){
+      checkPage(10);
+      pdf.setFontSize(9);pdf.setFont(undefined,"bold");black();pdf.text(tr("pdf.champsSpecifiques"),M,y);y+=5;
+      pdf.setFont(undefined,"normal");pdf.setFontSize(8);
+      specifics.forEach(r=>{
+        const lines=wrapText(r.value,CW-52,8);
+        checkPage(4.5*lines.length+1);
+        muted();pdf.text(r.label+":",M+2,y);black();
+        lines.forEach((ln,i)=>{pdf.text(ln,M+50,y+i*4);});
+        y+=4.5*lines.length;
+      });
+      y+=3;
+    }
+
     // Metadata
     const meta=ent.metadata||{};
-    const metaEntries=Object.entries(meta).filter(([k,v])=>v&&!["status","photo"].includes(k));
+    // `props` & co. sont rendus ci-dessus avec leurs libellés ; les afficher
+    // ici donnait « [object Object] ».
+    const metaEntries=Object.entries(meta).filter(([k,v])=>v&&!["status","photo","props","props_raw","props_overrides","props_checks","files","_history"].includes(k));
     if(metaEntries.length>0){
       checkPage(10);
       pdf.setFontSize(9);pdf.setFont(undefined,"bold");black();pdf.text(tr("pdf.metadonnees"),M,y);y+=5;

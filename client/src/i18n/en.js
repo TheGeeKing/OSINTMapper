@@ -1426,4 +1426,14 @@ export default {
   'panneau.voirEntite': 'Open',
   'panneau.lierEntite': 'Link',
   'panneau.dejaLie': 'Already linked',
+  // ── Redacted export ───────────────────────────────────────────────────────
+  'export.oui': 'Yes',
+  'export.non': 'No',
+  'menu.exportExpurge': 'Redact sensitive fields',
+  'menu.hint.exportExpurge': 'Masks ID, card and account numbers and keys in the PDF and JSON. The panel and the full archive are unchanged.',
+  'menu.hint.archiveExpurge': 'The full archive is never redacted: turn the option off to export it.',
+  'menu.suffixeExpurge': 'redacted',
+  'pdf.expurge': 'REDACTED EXPORT: {n} value(s) masked',
+  'pdf.expurgeNote': 'Sensitive fields are masked. Free text is only scrubbed of the exact values masked elsewhere.',
+  'pdf.champsSpecifiques': 'Type-specific fields',
 };

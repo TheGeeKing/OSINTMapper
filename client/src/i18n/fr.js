@@ -1442,4 +1442,14 @@ export default {
   'panneau.voirEntite': 'Voir',
   'panneau.lierEntite': 'Lier',
   'panneau.dejaLie': 'Déjà lié',
+  // ── Redacted export ───────────────────────────────────────────────────────
+  'export.oui': 'Oui',
+  'export.non': 'Non',
+  'menu.exportExpurge': 'Expurger les champs sensibles',
+  'menu.hint.exportExpurge': 'Masque numéros d\'identité, de carte, de compte et clés dans le PDF et le JSON. La fiche et l\'archive complète ne changent pas.',
+  'menu.hint.archiveExpurge': 'L\'archive complète n\'est jamais expurgée : désactivez l\'option pour l\'exporter.',
+  'menu.suffixeExpurge': 'expurgé',
+  'pdf.expurge': 'EXPORT EXPURGÉ : {n} valeur(s) masquée(s)',
+  'pdf.expurgeNote': 'Les champs sensibles sont masqués. Les textes libres ne sont expurgés que des valeurs exactes déjà masquées.',
+  'pdf.champsSpecifiques': 'Champs spécifiques',
 };

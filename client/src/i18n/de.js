@@ -1426,4 +1426,14 @@ export default {
   'panneau.voirEntite': 'Öffnen',
   'panneau.lierEntite': 'Verknüpfen',
   'panneau.dejaLie': 'Bereits verknüpft',
+  // ── Redacted export ───────────────────────────────────────────────────────
+  'export.oui': 'Ja',
+  'export.non': 'Nein',
+  'menu.exportExpurge': 'Sensible Felder schwärzen',
+  'menu.hint.exportExpurge': 'Schwärzt Ausweis-, Karten- und Kontonummern sowie Schlüssel in PDF und JSON. Die Karteikarte und das Vollarchiv bleiben unverändert.',
+  'menu.hint.archiveExpurge': 'Das Vollarchiv wird nie geschwärzt: Option ausschalten, um es zu exportieren.',
+  'menu.suffixeExpurge': 'geschwärzt',
+  'pdf.expurge': 'GESCHWÄRZTER EXPORT: {n} Wert(e) maskiert',
+  'pdf.expurgeNote': 'Sensible Felder sind maskiert. Freitext wird nur von den exakt maskierten Werten bereinigt.',
+  'pdf.champsSpecifiques': 'Typspezifische Felder',
 };
