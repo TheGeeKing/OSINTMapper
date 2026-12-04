@@ -5,6 +5,7 @@ import useAuthStore from '../stores/authStore';
 import { api } from '../lib/api';
 import { themes } from '../lib/theme';
 import OSINTMapper from '../legacy/OSINTMapper';
+import UnlockPrompt from '../components/UnlockPrompt';
 
 export default function Room() {
   const tr = useT();
@@ -19,6 +20,8 @@ export default function Room() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('room.connexion');
+  const [needsUnlock, setNeedsUnlock] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
 
   useEffect(() => {
     if (!user) return;
@@ -36,7 +39,10 @@ export default function Room() {
 
         // Step 2: Verify we can load the case
         setStatus('room.chargementGraphe');
-        await api(`/api/cases/${caseId}`);
+        // Enquête chiffrée dont le serveur ne détient pas (ou plus) la clé :
+        // la salle serait refusée (4412). On demande le mot de passe d'abord.
+        const data = await api(`/api/cases/${caseId}`);
+        if (data?.needsUnlock) setNeedsUnlock(true);
 
         setLoading(false);
       } catch (e) {
@@ -48,6 +54,16 @@ export default function Room() {
     joinAndLoad();
   }, [caseId, user?.id, invite]);
 
+  const handleUnlock = async (password) => {
+    setUnlockError('');
+    try {
+      await api(`/api/cases/${caseId}/unlock`, { method: 'POST', body: JSON.stringify({ password }) });
+      setNeedsUnlock(false);
+    } catch (e) {
+      setUnlockError(e.message || tr('graph.motDePasseIncorrect'));
+    }
+  };
+
   if (loading) {
     return (
       <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.bg, color: t.text, fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" }}>
@@ -57,6 +73,10 @@ export default function Room() {
         </div>
       </div>
     );
+  }
+
+  if (needsUnlock) {
+    return <UnlockPrompt onUnlock={handleUnlock} onCancel={() => navigate('/dashboard')} error={unlockError} />;
   }
 
   if (error) {

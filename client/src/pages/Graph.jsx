@@ -5,6 +5,7 @@ import useAuthStore from '../stores/authStore';
 import { api } from '../lib/api';
 import { themes } from '../lib/theme';
 import OSINTMapper from '../legacy/OSINTMapper';
+import UnlockPrompt from '../components/UnlockPrompt';
 
 export default function Graph() {
   const tr = useT();
@@ -16,7 +17,6 @@ export default function Graph() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [needsUnlock, setNeedsUnlock] = useState(false);
-  const [password, setPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const [caseData, setCaseData] = useState(null);
 
@@ -34,7 +34,7 @@ export default function Graph() {
       .catch(e => { setError(e.message); setLoading(false); });
   }, [caseId]);
 
-  const handleUnlock = async () => {
+  const handleUnlock = async (password) => {
     setUnlockError('');
     try {
       const data = await api(`/api/cases/${caseId}/unlock`, {
@@ -62,34 +62,7 @@ export default function Graph() {
   }
 
   if (needsUnlock) {
-    return (
-      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.bg, color: t.text, fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" }}>
-        <div style={{ textAlign: 'center', background: t.surface, border: `1px solid ${t.border}`, borderRadius: 16, padding: 40, maxWidth: 400, width: '90%' }}>
-          <div style={{ fontSize: 48, marginBottom: 12 }}>🔐</div>
-          <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>{tr('graph.chiffree')}</h2>
-          <p style={{ color: t.textSecondary, fontSize: 13, marginBottom: 20 }}>
-            {tr('graph.chiffreeDescription')}
-          </p>
-          <input
-            type="password" value={password}
-            onChange={e => setPassword(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleUnlock()}
-            placeholder={tr('graph.motDePasse')}
-            style={{ width: '100%', padding: '10px 14px', background: t.surfaceAlt, border: `1px solid ${t.border}`, borderRadius: 8, color: t.text, fontSize: 14, marginBottom: 12, outline: 'none', boxSizing: 'border-box' }}
-            autoFocus
-          />
-          {unlockError && <p style={{ color: '#ef4444', fontSize: 12, marginBottom: 12 }}>{unlockError}</p>}
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-            <button onClick={() => navigate('/dashboard')} style={{ padding: '10px 20px', background: t.surfaceAlt, border: `1px solid ${t.border}`, borderRadius: 8, color: t.textSecondary, cursor: 'pointer', fontSize: 13 }}>
-              {tr('graph.retour')}
-            </button>
-            <button onClick={handleUnlock} disabled={!password} style={{ padding: '10px 20px', background: password ? t.accent : t.border, color: password ? '#fff' : t.textMuted, border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: password ? 'pointer' : 'not-allowed' }}>
-              {tr('graph.deverrouiller')}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return <UnlockPrompt onUnlock={handleUnlock} onCancel={() => navigate('/dashboard')} error={unlockError} />;
   }
 
   if (error) {
