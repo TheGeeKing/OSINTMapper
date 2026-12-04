@@ -22,6 +22,9 @@
     "test": "cd client && vitest run",
     "test:watch": "cd client && vitest"
   },
+  "overrides": {
+    "effect": "^3.22.1"
+  },
   "devDependencies": {
     "concurrently": "^9.0.0"
   }
