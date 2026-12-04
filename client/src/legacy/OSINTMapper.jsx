@@ -25,6 +25,8 @@ let runtimePluginsReady = false;
 // ============================================================================
 import { LINK_STRENGTHS, getStrengthFromConfidence } from "../lib/constants.jsx";
 import { useConstantes, libellePlugin, nomPlugin } from "../lib/constantesTraduites.js";
+import UnlockPrompt from "../components/UnlockPrompt";
+import { api } from "../lib/api";
 import { useT, useLangue, getLocale, traduire, LANGUES } from "../i18n";
 
 
@@ -229,6 +231,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     setScreen("graph");
   }, [saveSession, navigateTo]);
 
+  const [unlockErr,setUnlockErr]=useState("");
   // === COLLAB HOOK ===
   const collab = useCollaboration({
     roomId: activeRoom,
@@ -1136,6 +1139,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
   // Le serveur Yjs a refusé la connexion (token invalide ou pas d'accès à
   // l'enquête). Sans ce bandeau l'utilisateur ne verrait qu'un "Déconnecté" muet.
+  // Clé de l'enquête chiffrée perdue côté serveur (expiration) : le travail est
+  // gardé en mémoire, mais ne peut être écrit qu'une fois le mot de passe redonné.
+  if(collab.needsUnlock&&!collab.syncError){return(
+    <UnlockPrompt error={unlockErr}
+      onCancel={()=>{window.location.href="/dashboard";}}
+      onUnlock={async(password)=>{try{setUnlockErr("");await api(`/api/cases/${activeRoom||propCaseId}/unlock`,{method:"POST",body:JSON.stringify({password})});}catch(e){setUnlockErr(e?.message||"Error");}}} />
+  );}
   if(collab.syncError){return(
     <div style={{width:"100vw",height:"100vh",background:t.bg,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",color:t.text}}>
       <div style={{background:t.surface,border:"1px solid #f59e0b",borderRadius:16,padding:48,width:440,textAlign:"center",boxShadow:`0 24px 64px ${t.shadow}`}}>

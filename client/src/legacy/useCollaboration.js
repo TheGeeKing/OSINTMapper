@@ -73,6 +73,8 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
   const [chatMessages, setChatMessages] = useState([]);
   const [kicked, setKicked] = useState(false);
   const [ownerDisconnected, setOwnerDisconnected] = useState(false);
+  // Le serveur n'a plus la clé de l'enquête chiffrée : le travail attend en mémoire.
+  const [needsUnlock, setNeedsUnlock] = useState(false);
   const [syncError, setSyncError] = useState(null); // null | 'unauthorized' | 'forbidden'
   const [userId, setUserId] = useState(null); // renseigné par custom:init
   const [roomUsers, setRoomUsers] = useState([]); // membres présents (via /ws-custom)
@@ -315,6 +317,9 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
     // Métadonnées de session (non persistées dans le fichier) : sert à savoir
     // si un client a déjà chargé l'état initial depuis le serveur.
     const metaMap = doc.getMap('_session');
+    const onMeta = () => setNeedsUnlock(metaMap.get('needsUnlock') === true);
+    metaMap.observe(onMeta);
+    onMeta();
 
     // Provider - on se connecte avec un ticket éphémère plutôt qu'avec le JWT
     // de session : l'URL d'un WebSocket finit dans les logs du reverse proxy.
@@ -431,6 +436,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
     }
 
     return () => {
+      metaMap.unobserve(onMeta);
       cancelled = true;
       providerRef.current?.destroy();
       providerRef.current = null;
@@ -666,7 +672,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true })
 
   return {
     connected, synced, userId, userColor: userColor.current,
-    isOwner, collabRole, collabRoles, roleError, clearRoleError: () => setRoleError(null), joinStatus, joinRequests, kicked, ownerDisconnected, syncError,
+    isOwner, collabRole, collabRoles, roleError, clearRoleError: () => setRoleError(null), joinStatus, joinRequests, kicked, ownerDisconnected, syncError, needsUnlock,
     collaborators, chatMessages, initialState, roomUsers, chatThrottled,
     onRemote, addListener,
     sendEntityAdd, sendEntityUpdate, sendEntityDelete,
