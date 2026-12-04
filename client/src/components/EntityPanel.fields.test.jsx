@@ -79,8 +79,8 @@ describe('champs propres au type', () => {
   });
 
   it("un type sans champ défini n'affiche aucune section de champs", async () => {
-    const mail = { ...personne, id: 'e3', type: 'email', subtype: 'email_gmail', label: 'a@gmail.com' };
-    await monter(<Panneau entity={mail} />);
+    const note = { ...personne, id: 'e3', type: 'custom', subtype: 'custom_note', label: 'Une note' };
+    await monter(<Panneau entity={note} />);
     expect(conteneur.textContent).not.toContain(fr['panneau.section.specifiques']);
     expect(conteneur.textContent).not.toContain(fr['champ.first_name']);
   });

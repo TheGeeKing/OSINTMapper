@@ -25,6 +25,9 @@ export { FIELD_SCHEMA };
 
 const asEntry = (e) => (Array.isArray(e) ? { fields: e } : e || {});
 
+/** Older saved cases may carry a retired subtype id; ALL_ITEMS maps it to the current one. */
+const canonical = (subtype) => ALL_ITEMS[subtype]?.id ?? subtype;
+
 /** Panel section heading for a subtype: the category's own, else the generic one. */
 export function getSection(subtype, schema = FIELD_SCHEMA) {
   const entry = asEntry(schema.categories?.[ALL_ITEMS[subtype]?.category]);
@@ -80,7 +83,7 @@ export function collectValues(subtype, meta = {}, schema = FIELD_SCHEMA) {
 export function getFields(subtype, schema = FIELD_SCHEMA) {
   const category = ALL_ITEMS[subtype]?.category;
   const base = asEntry(schema.categories?.[category]);
-  const own = asEntry(schema.subtypes?.[subtype]);
+  const own = asEntry(schema.subtypes?.[canonical(subtype)]);
   const hidden = new Set(own.hide || []);
   const out = (base.fields || []).filter(f => !hidden.has(f.key));
   for (const f of own.fields || []) {
@@ -93,7 +96,7 @@ export function getFields(subtype, schema = FIELD_SCHEMA) {
 /** Cross-field rules for a subtype (category rules first, then its own). */
 export function getRules(subtype, schema = FIELD_SCHEMA) {
   const category = ALL_ITEMS[subtype]?.category;
-  return [...(asEntry(schema.categories?.[category]).rules || []), ...(asEntry(schema.subtypes?.[subtype]).rules || [])];
+  return [...(asEntry(schema.categories?.[category]).rules || []), ...(asEntry(schema.subtypes?.[canonical(subtype)]).rules || [])];
 }
 
 /** The field marked `identifier` for a subtype, if any. */

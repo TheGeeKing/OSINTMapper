@@ -175,7 +175,7 @@ describe('shipped location schema', () => {
     expect(fields.map(x => x.key)).toEqual(['gps', 'lat', 'lng', 'address']);
     expect(fields.every(x => x.storage === 'metadata')).toBe(true);
     expect(getFields('loc_gps')).toHaveLength(4);
-    expect(getFields('email_gmail')).toEqual([]);
+    expect(getFields('custom_note')).toEqual([]);
   });
   it('has its own section heading, others get the generic one', () => {
     expect(getSection('loc_city')).toEqual({ titleKey: 'panneau.section.localisation', icon: '📍' });
@@ -269,7 +269,135 @@ describe('shipped definitions', () => {
     expect(sensitive('tech_apikey')).toEqual(['value:all']);
     expect(sensitive('tech_mac')).toEqual([]);
   });
-  it('categories left for later still have no extra fields', () => {
-    for (const sub of ['email_gmail', 'wallet_btc', 'vehicle_car', 'doc_id', 'org_company', 'evi_trace_adn']) expect(getFields(sub)).toEqual([]);
+  it('a retired subtype id resolves to the fields of the current one', () => {
+    const retired = Object.keys(ALL_ITEMS).filter(s => ALL_ITEMS[s].id !== s);
+    expect(retired.length).toBeGreaterThan(0);
+    for (const old of retired) expect(getFields(old), old).toEqual(getFields(ALL_ITEMS[old].id));
+    expect(getFields('fin_transaction').map(x => x.key)).toContain('from_party');
+  });
+  it('custom blocks have no schema fields: they get free rows instead', () => {
+    for (const sub of ['custom_blank', 'custom_note', 'custom_flag']) expect(getFields(sub)).toEqual([]);
+  });
+});
+
+describe('definitions for the remaining categories', () => {
+  const keys = (sub) => getFields(sub).map(x => x.key);
+  const check = (sub, props) => checkEntityProps(sub, collectValues(sub, { props }));
+  const state = (sub, key, value) => check(sub, { [key]: value })[key]?.state;
+
+  it('every category now has fields, only custom does not', () => {
+    const cats = [...new Set(Object.values(ALL_ITEMS).map(i => i.category))];
+    for (const cat of cats) {
+      const sub = Object.keys(ALL_ITEMS).find(k => ALL_ITEMS[k].category === cat);
+      if (cat === 'custom') expect(getFields(sub)).toEqual([]);
+      else expect(getFields(sub).length, cat).toBeGreaterThan(0);
+    }
+  });
+  it('every subtype of a schema category has an identifier or is a deliberate exception', () => {
+    const without = Object.keys(ALL_ITEMS).filter(s => ALL_ITEMS[s].id === s && getFields(s).length && !getIdentifierField(s));
+    // Roles, free-form records and loan / bank records have no single identifying value.
+    for (const s of without) expect(s, s).toMatch(/^(person_|loc_|fin_bank|fin_wire|fin_loan|event_|doc_diploma|domain_whois)/);
+  });
+  it('email and social accounts: the handle is the identifier, WhatsApp and Signal use a number', () => {
+    expect(getIdentifierField('email_proton').key).toBe('email');
+    expect(state('email_gmail', 'email', ' Bob@Gmail.com ')).toBe('valid');
+    expect(state('email_gmail', 'email', 'bob')).toBe('invalid');
+    expect(getIdentifierField('instagram').key).toBe('handle');
+    expect(keys('instagram')).toEqual(expect.arrayContaining(['user_id', 'followers', 'verified', 'private']));
+    expect(getIdentifierField('whatsapp').key).toBe('number');
+    expect(keys('signal')).not.toContain('handle');
+    expect(keys('telegram_channel')).toEqual(expect.arrayContaining(['invite_link', 'members']));
+    expect(check('instagram', { created: '2020-01-01', last_active: '2019-01-01' }).last_active.errorKey).toBe('val.rule.dateOrder');
+    expect(state('instagram', 'followers', '-3')).toBe('invalid');
+  });
+  it('IP addresses validate by version, ranges and ASNs have their own identifier', () => {
+    expect(state('ip_v4', 'ip_address', '203.0.113.9')).toBe('valid');
+    expect(state('ip_v4', 'ip_address', '2001:db8::1')).toBe('invalid');
+    expect(state('ip_v6', 'ip_address', '2001:db8::1')).toBe('valid');
+    expect(state('ip_v4', 'ip_address', '10.0.0.1')).toBe('warning');
+    expect(getIdentifierField('ip_range').key).toBe('cidr');
+    expect(keys('ip_range')).not.toContain('ip_address');
+    expect(state('ip_range', 'cidr', '10.0.0.0/33')).toBe('invalid');
+    expect(getIdentifierField('ip_asn').key).toBe('asn');
+    expect(state('ip_asn', 'asn', 'as15169')).toBe('valid');
+    expect(state('ip_asn', 'asn', 'ASX')).toBe('invalid');
+    expect(keys('ip_port')).toEqual(expect.arrayContaining(['port', 'protocol', 'banner']));
+    expect(state('ip_port', 'port', '70000')).toBe('invalid');
+  });
+  it('domains: URL, onion, shortener and certificates replace the plain name', () => {
+    expect(getIdentifierField('domain_name').key).toBe('name');
+    expect(state('domain_name', 'name', 'https://Sub.Example.com/x')).toBe('valid');
+    expect(getIdentifierField('domain_site').key).toBe('url');
+    expect(keys('domain_site')).not.toContain('name');
+    expect(getIdentifierField('domain_onion').key).toBe('onion_address');
+    expect(state('domain_onion', 'onion_address', 'a'.repeat(55) + 'd.onion')).toBe('valid');
+    expect(getIdentifierField('domain_shortener').key).toBe('short_url');
+    expect(check('domain_cert', { not_before: '2022-01-01', not_after: '2021-01-01' }).not_after.errorKey).toBe('val.rule.dateOrder');
+    expect(keys('domain_dns')).toEqual(expect.arrayContaining(['name', 'record_type', 'record_value', 'ttl']));
+  });
+  it('vehicles: plate validated for its country, VIN subtype swaps the identifier', () => {
+    expect(getIdentifierField('vehicle_car').key).toBe('plate');
+    expect(getIdentifierField('vehicle_vin').key).toBe('vin');
+    expect(keys('vehicle_vin').filter(k => k === 'plate')).toHaveLength(1);
+    expect(check('vehicle_car', { plate: 'ab-123-cd', registered_country: 'FR' }).plate.state).toBe('valid');
+    expect(check('vehicle_car', { plate: 'II-123-CD', registered_country: 'FR' }).plate.state).toBe('invalid');
+    expect(check('vehicle_car', { plate: 'whatever' }).plate.state).toBe('unchecked');
+    expect(state('vehicle_vin', 'vin', '1m8gdm9axkp042788')).toBe('valid');
+    expect(state('vehicle_boat', 'mmsi', '227 123 456')).toBe('valid');
+    expect(state('vehicle_aircraft', 'icao_hex', 'ZZZZZZ')).toBe('invalid');
+  });
+  it('wallets check the address of their own chain', () => {
+    expect(state('wallet_btc', 'wallet_address', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa')).toBe('valid');
+    expect(state('wallet_btc', 'wallet_address', '0x52908400098527886E0F7030069857D2E4169EE7')).toBe('invalid');
+    expect(state('wallet_eth', 'wallet_address', '0x52908400098527886E0F7030069857D2E4169EE7')).toBe('valid');
+    expect(state('wallet_bnb', 'wallet_address', '0x52908400098527886E0F7030069857D2E4169EE7')).toBe('valid');
+    expect(state('wallet_trx', 'wallet_address', 'TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7')).toBe('valid');
+    expect(state('wallet_ltc', 'wallet_address', 'anything')).toBe('unchecked');
+    expect(getIdentifierField('wallet_txhash').key).toBe('tx_hash');
+    expect(keys('wallet_txhash')).not.toContain('wallet_address');
+    expect(state('wallet_txhash', 'tx_hash', 'a'.repeat(64))).toBe('valid');
+    expect(keys('wallet_usdt')).toContain('chain');
+  });
+  it('documents: ID numbers are sensitive, dates must be in order', () => {
+    expect(getFields('doc_id').find(x => x.key === 'doc_number')).toMatchObject({ identifier: true, sensitive: true, redact: 'last4' });
+    expect(getFields('doc_passport').find(x => x.key === 'doc_number').sensitive).toBe(true);
+    expect(getFields('doc_contract').find(x => x.key === 'doc_number').sensitive).toBeUndefined();
+    expect(check('doc_id', { issued_on: '2020-01-01', expires_on: '2019-01-01' }).expires_on.errorKey).toBe('val.rule.dateOrder');
+    expect(state('doc_kbis', 'siren', '123 456 789')).toBe('valid');
+    expect(state('doc_kbis', 'siren', '12345')).toBe('invalid');
+    expect(keys('doc_court_decision')).toEqual(expect.arrayContaining(['case_no', 'court', 'decision_date']));
+  });
+  it('events: span order, connection IP accepts v4 and v6, future dates are allowed', () => {
+    expect(check('event_meeting', { start_at: '2021-05-01T10:00', end_at: '2021-05-01T09:00' }).end_at.errorKey).toBe('val.rule.dateOrder');
+    expect(state('event_connection', 'ip', '203.0.113.9')).toBe('valid');
+    expect(state('event_connection', 'ip', '2001:db8::1')).toBe('valid');
+    expect(check('event_connection', { ip: 'nope' }).ip.errorKey).toBe('val.ip.format');
+    expect(state('event_meeting', 'start_at', '2999-01-01T10:00')).toBe('valid');
+    expect(keys('event_travel')).toEqual(expect.arrayContaining(['origin', 'destination', 'mode', 'transporter']));
+    expect(keys('event_transaction')).toEqual(expect.arrayContaining(['amount', 'currency', 'from_party', 'to_party']));
+  });
+  it('media and evidence: hashes, MIME type, custody', () => {
+    expect(state('media_image', 'sha256', 'a'.repeat(64))).toBe('valid');
+    expect(state('media_image', 'sha256', 'a'.repeat(63))).toBe('invalid');
+    expect(state('media_image', 'mime', 'image/jpeg')).toBe('valid');
+    expect(state('media_image', 'mime', 'jpeg')).toBe('invalid');
+    expect(state('media_image', 'gps', '48.85, 2.35')).toBe('valid');
+    expect(keys('media_audio')).toContain('duration_s');
+    expect(getIdentifierField('evi_toxico').key).toBe('exhibit_no');
+    expect(keys('evi_lapi')).toEqual(expect.arrayContaining(['exhibit_no', 'plate', 'camera_id', 'seen_at']));
+    expect(check('evi_telephonie', { period_from: '2021-02-01', period_to: '2021-01-01' }).period_to.errorKey).toBe('val.rule.dateOrder');
+    expect(state('evi_trace_adn', 'match_confidence', '150')).toBe('invalid');
+  });
+  it('organizations, aliases, locations', () => {
+    expect(getIdentifierField('org_company').key).toBe('registration_no');
+    expect(keys('org_court')).toEqual(expect.arrayContaining(['jurisdiction', 'chamber']));
+    expect(getIdentifierField('pseudo_username').key).toBe('handle');
+    expect(getIdentifierField('loc_what3words').key).toBe('words');
+    expect(state('loc_what3words', 'words', 'Filled.Count.Soap')).toBe('valid');
+    expect(state('loc_pluscode', 'code', '8FW4V75V+8Q')).toBe('valid');
+    expect(keys('loc_building')).toEqual(expect.arrayContaining(['gps', 'floor', 'access_notes']));
+  });
+  it('the shipped schema stays lint-clean', () => {
+    expect(lintSchema(FIELD_SCHEMA)).toEqual([]);
   });
 });

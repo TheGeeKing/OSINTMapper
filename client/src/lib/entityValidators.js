@@ -224,6 +224,10 @@ export const VALIDATORS = {
     if (host === '::1' || host === '::' || (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80) return warn('val.ipv6.private');
     return null;
   },
+  /** An IPv4 or an IPv6 address, for fields that accept either. */
+  ip(v, ctx) {
+    return ipv4Parts(v) ? VALIDATORS.ipv4(v, ctx) : ipv6Ok(v) ? VALIDATORS.ipv6(v, ctx) : bad('val.ip.format');
+  },
   cidr(v) {
     const [ip, prefix, extra] = v.split('/');
     if (extra !== undefined || prefix === undefined || !/^\d{1,3}$/.test(prefix)) return bad('val.cidr.format');
@@ -382,7 +386,7 @@ export const VALIDATORS = {
 
 /** Every i18n key a validator can emit; a test checks fr/en/de define them. */
 export const ERROR_KEYS = [
-  'val.required', 'val.email.format', 'val.email.disposable', 'val.ipv4.format', 'val.ipv4.private', 'val.ipv6.format', 'val.ipv6.private',
+  'val.required', 'val.email.format', 'val.email.disposable', 'val.ipv4.format', 'val.ipv4.private', 'val.ipv6.format', 'val.ipv6.private', 'val.ip.format',
   'val.cidr.format', 'val.domain.format', 'val.onion.format', 'val.onion.v2obsolete', 'val.url.format', 'val.mac.format', 'val.mac.local',
   'val.imei.format', 'val.imei.checksum', 'val.iccid.format', 'val.iccid.checksum', 'val.iban.format', 'val.iban.country', 'val.iban.checksum',
   'val.bic.format', 'val.pan.format', 'val.pan.checksum', 'val.vin.format', 'val.vin.checksum', 'val.plate.format', 'val.phone.format',

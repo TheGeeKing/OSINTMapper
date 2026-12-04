@@ -406,6 +406,26 @@ None required. Optional one-shot helper: for entities whose subtype has an
 `identifier` and `props` is empty, offer "Copy label into <field>" per entity
 (no silent bulk rewrite).
 
+## As built (differences from the examples above)
+
+The definitions live in `client/src/lib/entityFieldDefs.js`. Where they differ
+from the draft tables:
+
+- Keys that would clash across categories are prefixed: `ip_address`,
+  `wallet_address`, `org_address`, `org_status`, `cert_issuer`,
+  `recovery_email`. The email identifier is `email` (shared with PayPal).
+- `event`: no `participants` field (links already express who took part);
+  `from` / `to` are `from_party` / `to_party` entity references.
+- `wallet`: no `seed` field. The chain is implied by the subtype, and asked
+  for only on stablecoins and "other".
+- Subtypes with no single identifying value have none: persons, bank accounts,
+  loans, wires, events, diplomas, WHOIS records, location subtypes.
+- `custom` has no schema fields; free key/value rows are a separate piece.
+- A retired subtype id (`phone_imei`, `fin_transaction`) resolves to the
+  fields of its current id.
+- Validators that only check shape are listed in "Built-in validators"; `ip`
+  (v4 or v6) was added for event connections.
+
 ## Rollout plan (suggested commits)
 
 1. `feat(entities): add field schema module with validators` + tests.
