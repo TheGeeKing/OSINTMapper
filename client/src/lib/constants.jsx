@@ -12,6 +12,12 @@ export const CATEGORIES = [
   { id: "person", label: "Personne", icon: "👤", color: "#6366f1", items: [
     { id: "person_male", label: "Homme", desc: "Personne identifiée homme", color: "#6366f1" },
     { id: "person_female", label: "Femme", desc: "Personne identifiée femme", color: "#ec4899" },
+    { id: "person_minor", label: "Mineur", desc: "Personne mineure (précautions)", color: "#f472b6" },
+    { id: "person_deceased", label: "Décédé(e)", desc: "Personne décédée", color: "#64748b" },
+    { id: "person_victim", label: "Victime", desc: "Victime identifiée", color: "#f59e0b" },
+    { id: "person_suspect", label: "Suspect", desc: "Personne suspectée", color: "#ef4444" },
+    { id: "person_witness", label: "Témoin", desc: "Personne ayant témoigné", color: "#10b981" },
+    { id: "person_officer", label: "Agent / Enquêteur", desc: "Policier, gendarme, enquêteur", color: "#3b82f6" },
     { id: "person_other", label: "Autre / Inconnu", desc: "Genre non déterminé", color: "#8b5cf6" },
   ]},
   { id: "pseudo", label: "Pseudo / Alias", icon: "🎭", color: "#8b5cf6", items: [
@@ -24,6 +30,9 @@ export const CATEGORIES = [
     { id: "email_outlook", label: "Outlook", desc: "Adresse Microsoft", color: "#0078D4" },
     { id: "email_proton", label: "ProtonMail", desc: "Adresse chiffrée", color: "#6D4AFF" },
     { id: "email_yahoo", label: "Yahoo Mail", desc: "Adresse Yahoo", color: "#720E9E" },
+    { id: "email_icloud", label: "iCloud", desc: "Adresse Apple", color: "#a1a1aa" },
+    { id: "email_tutanota", label: "Tuta (Tutanota)", desc: "Adresse chiffrée Tuta", color: "#840010" },
+    { id: "email_temp", label: "Jetable / Temporaire", desc: "Adresse à usage unique", color: "#ef4444" },
     { id: "email_custom", label: "Domaine propre", desc: "Email personnalisé", color: "#3b82f6" },
     { id: "email_other", label: "Autre fournisseur", desc: "Non listé", color: "#94a3b8" },
   ]},
@@ -36,8 +45,8 @@ export const CATEGORIES = [
     { id: "phone_iphone", label: "iPhone", desc: "Terminal Apple", color: "#a1a1aa" },
     { id: "phone_android", label: "Android", desc: "Terminal Android", color: "#22c55e" },
     { id: "phone_tablet", label: "Tablette", desc: "iPad, tablette Android", color: "#f59e0b" },
-    { id: "phone_imei", label: "IMEI", desc: "Identifiant terminal", color: "#f97316" },
     { id: "phone_line", label: "Ligne téléphonique", desc: "Ligne / abonnement identifié", color: "#3b82f6" },
+    { id: "phone_esim", label: "eSIM", desc: "Profil SIM virtuel", color: "#14b8a6" },
   ]},
   { id: "social", label: "Réseaux sociaux", icon: "💬", color: "#ec4899", items: [
     { id: "snapchat", label: "Snapchat", desc: "Compte Snapchat", color: "#FFFC00" },
@@ -54,6 +63,19 @@ export const CATEGORIES = [
     { id: "signal", label: "Signal", desc: "Compte Signal", color: "#3A76F0" },
     { id: "twitch", label: "Twitch", desc: "Chaîne Twitch", color: "#9146FF" },
     { id: "github", label: "GitHub", desc: "Profil GitHub", color: "#8B949E" },
+    { id: "telegram_channel", label: "Canal / Groupe Telegram", desc: "Canal ou groupe public ou privé", color: "#26A5E4" },
+    { id: "mastodon", label: "Mastodon", desc: "Compte Mastodon", color: "#6364FF" },
+    { id: "bluesky", label: "Bluesky", desc: "Compte Bluesky", color: "#1185FE" },
+    { id: "threads", label: "Threads", desc: "Compte Threads", color: "#a1a1aa" },
+    { id: "vk", label: "VK", desc: "Compte VKontakte", color: "#0077FF" },
+    { id: "pinterest", label: "Pinterest", desc: "Compte Pinterest", color: "#E60023" },
+    { id: "wechat", label: "WeChat", desc: "Compte WeChat", color: "#07C160" },
+    { id: "line_app", label: "LINE", desc: "Compte LINE", color: "#06C755" },
+    { id: "skype", label: "Skype", desc: "Compte Skype", color: "#00AFF0" },
+    { id: "steam", label: "Steam", desc: "Profil Steam", color: "#66c0f4" },
+    { id: "onlyfans", label: "OnlyFans", desc: "Compte OnlyFans", color: "#00AFF0" },
+    { id: "dating", label: "Application de rencontre", desc: "Tinder, Meetic, Bumble…", color: "#fd5068" },
+    { id: "marketplace", label: "Place de marché", desc: "Leboncoin, Vinted, eBay…", color: "#f59e0b" },
     { id: "other_social", label: "Autre réseau", desc: "Non listé", color: "#94a3b8" },
   ]},
   { id: "location", label: "Lieu géographique", icon: "📍", color: "#10b981", items: [
@@ -62,23 +84,41 @@ export const CATEGORIES = [
     { id: "loc_country", label: "Pays", desc: "Pays ou territoire", color: "#059669" },
     { id: "loc_gps", label: "Coordonnées GPS", desc: "Lat / Long", color: "#0d9488" },
     { id: "loc_poi", label: "Point d'intérêt", desc: "Lieu remarquable", color: "#f59e0b" },
+    { id: "loc_region", label: "Région", desc: "Région ou département", color: "#0f766e" },
+    { id: "loc_building", label: "Bâtiment", desc: "Immeuble, local, bâtiment", color: "#0d9488" },
+    { id: "loc_what3words", label: "what3words", desc: "Adresse en trois mots", color: "#e11d48" },
+    { id: "loc_pluscode", label: "Plus code", desc: "Code de localisation ouvert", color: "#2563eb" },
   ]},
   { id: "ip", label: "Adresse IP", icon: "🌐", color: "#f59e0b", items: [
     { id: "ip_v4", label: "IPv4", desc: "Adresse IPv4", color: "#f59e0b" },
     { id: "ip_v6", label: "IPv6", desc: "Adresse IPv6", color: "#d97706" },
     { id: "ip_range", label: "Plage IP", desc: "Range / subnet", color: "#92400e" },
+    { id: "ip_asn", label: "ASN", desc: "Système autonome (opérateur)", color: "#b45309" },
+    { id: "ip_vpn", label: "VPN / Nœud Tor", desc: "Adresse d'anonymisation connue", color: "#7c3aed" },
+    { id: "ip_port", label: "Port / Service", desc: "Port ouvert ou service exposé", color: "#ea580c" },
   ]},
   { id: "organization", label: "Organisation", icon: "🏢", color: "#ef4444", items: [
     { id: "org_company", label: "Entreprise", desc: "Société commerciale", color: "#3b82f6" },
     { id: "org_ngo", label: "ONG / Association", desc: "But non lucratif", color: "#10b981" },
     { id: "org_gov", label: "Gouvernement", desc: "Entité gouvernementale", color: "#6366f1" },
     { id: "org_criminal", label: "Org. criminelle", desc: "Organisation criminelle", color: "#ef4444" },
+    { id: "org_police", label: "Police / Gendarmerie", desc: "Service d'enquête ou de sécurité", color: "#1d4ed8" },
+    { id: "org_court", label: "Tribunal / Parquet", desc: "Juridiction ou parquet", color: "#7c3aed" },
+    { id: "org_media", label: "Média", desc: "Journal, chaîne, site d'information", color: "#a855f7" },
+    { id: "org_shell", label: "Société écran", desc: "Société sans activité réelle", color: "#64748b" },
+    { id: "org_school", label: "Établissement scolaire", desc: "École, université, formation", color: "#0ea5e9" },
     { id: "org_other", label: "Autre", desc: "Type non listé", color: "#94a3b8" },
   ]},
   { id: "domain", label: "Domaine / URL", icon: "🔗", color: "#14b8a6", items: [
     { id: "domain_site", label: "Site web", desc: "URL complète", color: "#14b8a6" },
     { id: "domain_name", label: "Nom de domaine", desc: "Domaine enregistré", color: "#0d9488" },
     { id: "domain_onion", label: ".onion", desc: "Service Tor caché", color: "#7c3aed" },
+    { id: "domain_subdomain", label: "Sous-domaine", desc: "Sous-domaine d'un domaine", color: "#0f766e" },
+    { id: "domain_dns", label: "Enregistrement DNS", desc: "A, MX, TXT, NS…", color: "#0891b2" },
+    { id: "domain_whois", label: "Titulaire WHOIS", desc: "Titulaire déclaré du domaine", color: "#6366f1" },
+    { id: "domain_cert", label: "Certificat TLS", desc: "Certificat SSL/TLS", color: "#16a34a" },
+    { id: "domain_hosting", label: "Hébergeur / Registrar", desc: "Hébergeur ou bureau d'enregistrement", color: "#f59e0b" },
+    { id: "domain_shortener", label: "Lien raccourci", desc: "bit.ly, t.co…", color: "#ec4899" },
   ]},
   { id: "vehicle", label: "Véhicule", icon: "🚗", color: "#f97316", items: [
     { id: "vehicle_car", label: "Voiture", desc: "Véhicule automobile", color: "#f97316" },
@@ -87,6 +127,9 @@ export const CATEGORIES = [
     { id: "vehicle_van", label: "Utilitaire", desc: "Véhicule utilitaire", color: "#78716c" },
     { id: "vehicle_boat", label: "Bateau", desc: "Navire ou embarcation", color: "#06b6d4" },
     { id: "vehicle_aircraft", label: "Aéronef", desc: "Avion / hélicoptère", color: "#3b82f6" },
+    { id: "vehicle_bicycle", label: "Vélo", desc: "Vélo, trottinette, VAE", color: "#22c55e" },
+    { id: "vehicle_plate", label: "Plaque d'immatriculation", desc: "Numéro d'immatriculation", color: "#eab308" },
+    { id: "vehicle_vin", label: "N° de châssis (VIN)", desc: "Identifiant unique du véhicule", color: "#78716c" },
   ]},
   { id: "wallet", label: "Wallet Crypto", icon: "₿", color: "#eab308", items: [
     { id: "wallet_btc", label: "Bitcoin", desc: "Wallet BTC", color: "#F7931A" },
@@ -95,6 +138,11 @@ export const CATEGORIES = [
     { id: "wallet_bnb", label: "BNB Chain", desc: "Wallet BNB", color: "#F3BA2F" },
     { id: "wallet_xmr", label: "Monero", desc: "Wallet XMR", color: "#FF6600" },
     { id: "wallet_usdt", label: "Stablecoin", desc: "USDT / USDC", color: "#26A17B" },
+    { id: "wallet_ltc", label: "Litecoin", desc: "Wallet LTC", color: "#345D9D" },
+    { id: "wallet_trx", label: "Tron", desc: "Wallet TRX", color: "#EB0029" },
+    { id: "wallet_xrp", label: "XRP", desc: "Wallet XRP", color: "#23292F" },
+    { id: "wallet_nft", label: "NFT", desc: "Jeton non fongible", color: "#a855f7" },
+    { id: "wallet_txhash", label: "Hash de transaction", desc: "Transaction on-chain", color: "#0ea5e9" },
     { id: "wallet_other", label: "Autre crypto", desc: "Non listé", color: "#94a3b8" },
   ]},
   { id: "document", label: "Document", icon: "📄", color: "#64748b", items: [
@@ -103,6 +151,10 @@ export const CATEGORIES = [
     { id: "doc_invoice", label: "Facture", desc: "Document financier", color: "#f59e0b" },
     { id: "doc_screenshot", label: "Capture d'écran", desc: "Screenshot / preuve", color: "#ec4899" },
     { id: "doc_contract", label: "Contrat", desc: "Document légal", color: "#64748b" },
+    { id: "doc_police_report", label: "Procès-verbal", desc: "PV, plainte, rapport", color: "#1d4ed8" },
+    { id: "doc_court_decision", label: "Décision de justice", desc: "Jugement, ordonnance", color: "#7c3aed" },
+    { id: "doc_diploma", label: "Diplôme", desc: "Diplôme ou attestation", color: "#0ea5e9" },
+    { id: "doc_kbis", label: "Extrait Kbis", desc: "Immatriculation d'entreprise", color: "#16a34a" },
     { id: "doc_other", label: "Autre document", desc: "Type non listé", color: "#94a3b8" },
   ]},
   { id: "event", label: "Événement", icon: "📅", color: "#f43f5e", items: [
@@ -111,6 +163,10 @@ export const CATEGORIES = [
     { id: "event_transaction", label: "Transaction", desc: "Échange financier", color: "#f59e0b" },
     { id: "event_travel", label: "Voyage", desc: "Déplacement / trajet", color: "#10b981" },
     { id: "event_connection", label: "Connexion", desc: "Connexion réseau / login", color: "#06b6d4" },
+    { id: "event_arrest", label: "Interpellation", desc: "Arrestation / garde à vue", color: "#dc2626" },
+    { id: "event_call", label: "Appel / Message", desc: "Échange téléphonique ou écrit", color: "#06b6d4" },
+    { id: "event_hearing", label: "Audience", desc: "Audience ou audition", color: "#7c3aed" },
+    { id: "event_sighting", label: "Observation", desc: "Repérage d'une personne ou d'un objet", color: "#10b981" },
     { id: "event_other", label: "Autre événement", desc: "Non listé", color: "#94a3b8" },
   ]},
   { id: "media", label: "Média", icon: "🎬", color: "#a855f7", items: [
@@ -125,13 +181,23 @@ export const CATEGORIES = [
     { id: "tech_serial", label: "N° de série", desc: "Numéro de série appareil", color: "#64748b" },
     { id: "tech_hash", label: "Hash (SHA/MD5)", desc: "Empreinte de fichier", color: "#8b5cf6" },
     { id: "tech_ssid", label: "SSID WiFi", desc: "Nom de réseau sans fil", color: "#10b981" },
+    { id: "tech_useragent", label: "User-Agent", desc: "Chaîne d'identification du navigateur", color: "#6366f1" },
+    { id: "tech_fingerprint", label: "Empreinte navigateur", desc: "Empreinte unique d'un appareil", color: "#a855f7" },
+    { id: "tech_adid", label: "ID publicitaire", desc: "IDFA / GAID", color: "#f59e0b" },
+    { id: "tech_cookie", label: "Cookie / Session", desc: "Identifiant de session", color: "#ec4899" },
+    { id: "tech_apikey", label: "Clé API / Jeton", desc: "Clé d'accès exposée", color: "#ef4444" },
+    { id: "tech_pgp", label: "Clé PGP", desc: "Empreinte de clé PGP", color: "#16a34a" },
   ]},
   { id: "financial", label: "Financier", icon: "💳", color: "#16a34a", items: [
     { id: "fin_bank", label: "Compte bancaire", desc: "Compte en banque", color: "#16a34a" },
     { id: "fin_iban", label: "IBAN", desc: "Numéro IBAN", color: "#15803d" },
     { id: "fin_card", label: "Carte bancaire", desc: "CB / Visa / MC", color: "#f59e0b" },
-    { id: "fin_transaction", label: "Transaction", desc: "Mouvement financier", color: "#3b82f6" },
     { id: "fin_paypal", label: "PayPal", desc: "Compte PayPal", color: "#0070ba" },
+    { id: "fin_crypto_exchange", label: "Compte d'exchange", desc: "Compte sur une plateforme crypto", color: "#eab308" },
+    { id: "fin_wire", label: "Virement", desc: "Virement bancaire", color: "#3b82f6" },
+    { id: "fin_loan", label: "Prêt / Crédit", desc: "Prêt ou crédit identifié", color: "#f97316" },
+    { id: "fin_swift", label: "BIC / SWIFT", desc: "Code d'identification bancaire", color: "#15803d" },
+    { id: "fin_tax", label: "N° fiscal / TVA", desc: "Identifiant fiscal", color: "#64748b" },
   ]},
   { id: "evidence", label: "Preuve / Indice", icon: "🔬", color: "#0891b2", items: [
     { id: "evi_trace_adn", label: "Trace ADN", desc: "Prélèvement / profil ADN", color: "#10b981" },
@@ -144,6 +210,9 @@ export const CATEGORIES = [
     { id: "evi_temoignage", label: "Témoignage", desc: "Déclaration recueillie", color: "#f59e0b" },
     { id: "evi_photo_scene", label: "Photo de scène", desc: "Cliché ITT, scène de crime", color: "#ec4899" },
     { id: "evi_objet", label: "Objet saisi", desc: "Objet matériel collecté", color: "#64748b" },
+    { id: "evi_audio", label: "Enregistrement audio", desc: "Écoute, dictaphone, appel enregistré", color: "#f59e0b" },
+    { id: "evi_lapi", label: "Lecture de plaque (LAPI)", desc: "Passage détecté par caméra LAPI", color: "#8b5cf6" },
+    { id: "evi_toxico", label: "Toxicologie", desc: "Analyse toxicologique", color: "#10b981" },
   ]},
   { id: "custom", label: "Autre (personnalisé)", icon: "⭐", color: "#94a3b8", items: [
     { id: "custom_blank", label: "Bloc vide", desc: "Entièrement personnalisable", color: "#94a3b8" },
@@ -154,6 +223,15 @@ export const CATEGORIES = [
 
 export const ALL_ITEMS = {};
 CATEGORIES.forEach(c => c.items.forEach(it => { ALL_ITEMS[it.id] = { ...it, category: c.id, categoryLabel: c.label, categoryIcon: c.icon }; }));
+
+// Sous-types retirés du catalogue parce qu'ils doublonnaient un autre. Les
+// entités déjà enregistrées gardent leur id : il continue de se résoudre vers
+// le type qui l'a remplacé (libellé, description, couleur).
+export const LEGACY_SUBTYPES = {
+  phone_imei: "tech_imei",
+  fin_transaction: "event_transaction",
+};
+Object.entries(LEGACY_SUBTYPES).forEach(([old, current]) => { ALL_ITEMS[old] = ALL_ITEMS[current]; });
 
 
 // Les couleurs de LINK_TYPES identifient un TYPE de relation - comme les

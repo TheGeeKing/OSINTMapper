@@ -12,7 +12,7 @@
  * translated again afterwards.
  */
 import { useMemo } from 'react';
-import { CATEGORIES, LINK_TYPES } from './constants.jsx';
+import { CATEGORIES, LINK_TYPES, LEGACY_SUBTYPES } from './constants.jsx';
 import { useT, traduire } from '../i18n';
 
 export function traduireConstantes(tr) {
@@ -33,7 +33,10 @@ export function traduireConstantes(tr) {
     allItems[it.id] = { ...it, category: c.id, categoryLabel: c.label, categoryIcon: c.icon };
   }));
 
-  const linkTypes = LINK_TYPES.map(l => ({ ...l, label: tr(`liens.type.${l.id}`) }));
+  // Retired duplicates still resolve to the type that replaced them.
+  Object.entries(LEGACY_SUBTYPES).forEach(([old, current]) => { allItems[old] = allItems[current]; });
+
+  const linkTypes =LINK_TYPES.map(l => ({ ...l, label: tr(`liens.type.${l.id}`) }));
 
   return { CATEGORIES: categories, ALL_ITEMS: allItems, LINK_TYPES: linkTypes };
 }
