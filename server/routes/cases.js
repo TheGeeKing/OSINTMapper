@@ -449,20 +449,36 @@ router.get('/:id/archive', requireCaseAccess, async (req, res) => {
 // ═══ IMPORT (upload JSON/enc file) ═══
 router.post('/import', requireRole('ADMIN', 'ANALYST'), async (req, res) => {
   try {
-    const { title, fileData, password, encrypted } = req.body || {};
+    const { title, fileData, password } = req.body || {};
     if (!title || !fileData) return res.status(400).json({ code: 'import_fields_required', error: 'title and fileData required' });
 
-    // Create case in DB
+    if (typeof title !== 'string' || typeof fileData !== 'string' || !title.trim() || title.length > 200) {
+      return res.status(400).json({ code: 'import_fields_required', error: 'title and fileData required' });
+    }
+
+    // Le fichier fait foi : l'indicateur `encrypted` du corps n'est pas fiable
+    // (il pouvait déclarer chiffrée une enquête en clair, ou l'inverse). On crée
+    // la ligne en clair puis on la met à jour avec ce que le fichier est vraiment.
     const c = await prisma.case.create({
       data: {
-        title, encrypted: !!encrypted,
+        title: title.trim(), encrypted: false,
         access: { create: { userId: req.user.id, role: 'OWNER' } },
       },
     });
 
-    // Parse and save the file
-    const buffer = Buffer.from(fileData, 'base64');
-    const result = await importCaseFile(c.id, buffer, password || null);
+    // Parse and save the file. En cas d'échec (mauvais mot de passe, JSON
+    // invalide…) la ligne créée ci-dessus ne doit pas rester, orpheline, dans
+    // le tableau de bord de l'utilisateur.
+    let result;
+    try {
+      const buffer = Buffer.from(fileData, 'base64');
+      result = await importCaseFile(c.id, buffer, password || null);
+    } catch (err) {
+      deleteCaseFile(c.id);
+      await prisma.case.delete({ where: { id: c.id } }).catch(() => {});
+      throw err;
+    }
+    if (result.encrypted) await prisma.case.update({ where: { id: c.id }, data: { encrypted: true } });
 
     if (result.encrypted && password) setSessionKey(c.id, req.user.id, password);
 
@@ -471,6 +487,7 @@ router.post('/import', requireRole('ADMIN', 'ANALYST'), async (req, res) => {
   } catch (e) {
     if (e.message === 'PASSWORD_REQUIRED') return res.status(400).json({ code: 'file_encrypted', error: 'This file is encrypted. Please provide a password.' });
     if (e.message.includes('Mot de passe')) return res.status(403).json({ error: e.message });
+    if (e instanceof SyntaxError) return res.status(400).json({ code: 'bad_json', error: 'Invalid file' });
     console.error('Import error:', e.message);
     res.status(500).json({ code: 'server_error', error: 'Server error' });
   }

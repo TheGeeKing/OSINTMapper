@@ -29,6 +29,13 @@ const PBKDF2_ITERATIONS = 600000;
 const LEGACY_ITERATIONS = 100000;
 
 /**
+ * Plafond accepté à la lecture. Le compte vient du fichier : un fichier importé
+ * déclarant des milliards d'itérations bloquerait un thread du pool (et donc
+ * les sauvegardes) pendant des heures. 10× la valeur courante laisse de la marge.
+ */
+const MAX_ITERATIONS = PBKDF2_ITERATIONS * 10;
+
+/**
  * Dérive une clé de 256 bits à partir d'un mot de passe.
  *
  * **Asynchrone à dessein.** `pbkdf2Sync` bloquait la boucle d'événements le
@@ -83,7 +90,11 @@ export async function decrypt(encObj, password) {
   const ciphertext = Buffer.from(encObj.data, 'base64');
 
   // Fichier d'avant l'ajout du champ : il a été écrit à 100 000 itérations.
-  const key = await deriveKey(password, salt, encObj.iterations || LEGACY_ITERATIONS);
+  const iterations = encObj.iterations ?? LEGACY_ITERATIONS;
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) {
+    throw new Error('Mot de passe incorrect ou fichier corrompu');
+  }
+  const key = await deriveKey(password, salt, iterations);
   const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
   decipher.setAuthTag(tag);
 
