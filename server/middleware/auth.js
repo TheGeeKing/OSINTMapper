@@ -17,6 +17,7 @@ export function requireAuth(req, res, next) {
   prisma.user.findUnique({ where: { id: payload.id, active: true } })
     .then(user => {
       if (!user) return res.status(401).json({ code: 'user_not_found', error: 'User not found' });
+      if ((payload.tv ?? 0) !== user.tokenVersion) return res.status(401).json({ code: 'bad_token', error: 'Session revoked' });
       req.user = { id: user.id, username: user.username, displayName: user.displayName, role: user.role };
       next();
     })
@@ -44,5 +45,6 @@ export async function verifyWsToken(token) {
   if (!payload) return null;
   const user = await prisma.user.findUnique({ where: { id: payload.id, active: true } });
   if (!user) return null;
+  if ((payload.tv ?? 0) !== user.tokenVersion) return null;
   return { id: user.id, username: user.username, displayName: user.displayName, role: user.role };
 }

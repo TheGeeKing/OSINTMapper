@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { requireAuth } from '../middleware/auth.js';
 import { requireRole } from '../middleware/auth.js';
 import { hashPassword } from '../services/auth.js';
+import { revokeUserTickets } from '../services/wsTicket.js';
 import { MIN_PASSWORD_LENGTH } from './auth.js';
 import { getCaseFileInfo } from '../services/caseFile.js';
 import fs from 'fs';
@@ -142,7 +143,8 @@ router.put('/:id/password', async (req, res) => {
   if (!password || password.length < MIN_PASSWORD_LENGTH)
     return res.status(400).json({ code: 'password_too_short', error: `Mot de passe trop court (min ${MIN_PASSWORD_LENGTH})` });
   const hash = await hashPassword(password);
-  await prisma.user.update({ where: { id: req.params.id }, data: { passwordHash: hash } });
+  await prisma.user.update({ where: { id: req.params.id }, data: { passwordHash: hash, tokenVersion: { increment: 1 } } });
+  revokeUserTickets(req.params.id);
   await prisma.auditLog.create({ data: { action: 'admin:user_password_reset', userId: req.user.id, details: req.params.id, ip: req.ip } });
   res.json({ ok: true });
 });

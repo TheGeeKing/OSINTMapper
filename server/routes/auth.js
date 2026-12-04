@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
-import { hashPassword, comparePassword, signToken } from '../services/auth.js';
+import { hashPassword, comparePassword, signToken, verifyToken } from '../services/auth.js';
+import { revokeUserTickets } from '../services/wsTicket.js';
 import { requireAuth } from '../middleware/auth.js';
 import { config } from '../config.js';
 
@@ -77,7 +78,7 @@ router.post('/login', async (req, res) => {
 
     await prisma.user.update({ where: { id: user.id }, data: { lastLogin: new Date() } });
 
-    const token = signToken({ id: user.id, username: user.username, role: user.role });
+    const token = signToken({ id: user.id, username: user.username, role: user.role, tv: user.tokenVersion });
 
     await prisma.auditLog.create({ data: { action: 'auth:login', userId: user.id, ip: req.ip } });
 
@@ -117,7 +118,14 @@ router.post('/password', requireAuth, async (req, res) => {
     if (!(await comparePassword(currentPassword, user.passwordHash)))
       return res.status(401).json({ code: 'bad_current_password', error: 'Current password incorrect' });
 
-    await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await hashPassword(newPassword) } });
+    // Toutes les autres sessions sont révoquées ; celle-ci reçoit un jeton neuf.
+    const updated = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { passwordHash: await hashPassword(newPassword), tokenVersion: { increment: 1 } },
+    });
+    revokeUserTickets(req.user.id);
+    const token = signToken({ id: updated.id, username: updated.username, role: updated.role, tv: updated.tokenVersion });
+    res.cookie('token', token, { ...COOKIE_OPTS, maxAge: 86400000 });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ code: 'server_error', error: 'Server error' });
@@ -125,7 +133,19 @@ router.post('/password', requireAuth, async (req, res) => {
 });
 
 // POST /api/auth/logout
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res) => {
+  // Effacer le cookie ne suffit pas : un jeton déjà copié resterait valide
+  // jusqu'à son expiration. On invalide donc la session côté serveur.
+  const header = req.headers.authorization;
+  const token = (header?.startsWith('Bearer ') ? header.slice(7) : null) || req.cookies?.token;
+  const payload = token ? verifyToken(token) : null;
+  if (payload) {
+    await prisma.user.updateMany({
+      where: { id: payload.id, tokenVersion: payload.tv ?? 0 },
+      data: { tokenVersion: { increment: 1 } },
+    }).catch(() => { /* la déconnexion locale doit toujours aboutir */ });
+    revokeUserTickets(payload.id);
+  }
   res.clearCookie('token', COOKIE_OPTS);
   res.json({ ok: true });
 });
