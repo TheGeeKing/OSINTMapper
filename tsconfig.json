@@ -12,6 +12,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedParameters": true,
     "forceConsistentCasingInFileNames": true
   },
   "include": ["client/src", "client/*.ts", "server"],
