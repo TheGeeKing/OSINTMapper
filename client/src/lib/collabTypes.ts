@@ -1,3 +1,5 @@
+import type { Entity, Link, Postit, Sticker, TimelineEvent } from './graphTypes.ts';
+
 /** A peer seen through Yjs awareness (one per connection). */
 export interface Collaborator {
   /** The Yjs client id: identifies a connection, not an account. */
@@ -41,4 +43,52 @@ export interface CaseMember {
   displayName?: string;
   role: string;
   [key: string]: unknown;
+}
+
+/** État chargé à l'ouverture d'une enquête (HTTP en solo, premier client en collaboratif). */
+export interface InitialState {
+  entities: Entity[];
+  links: Link[];
+  stickers: Sticker[];
+  postits: Postit[];
+  timeline: TimelineEvent[];
+  caseInfo: Record<string, unknown>;
+  /** Le chargement a échoué : l'autosave ne doit pas écraser l'enquête réelle. */
+  loadFailed?: boolean;
+}
+
+/** Réponse de `GET /api/yjs-state/:id` : les éléments sont indexés par id. */
+export interface YjsStateResponse {
+  role?: string;
+  entities?: Record<string, Entity>;
+  links?: Record<string, Link>;
+  stickers?: Record<string, Sticker>;
+  postits?: Record<string, Postit>;
+  timeline?: TimelineEvent[];
+  meta?: Record<string, unknown>;
+}
+
+/** Événements distants diffusés aux abonnés, avec les arguments de leurs écouteurs. */
+export interface CollabEvents {
+  'entity:add': [Entity];
+  'entity:update': [string, Entity];
+  'entity:delete': [string];
+  'link:add': [Link];
+  'link:update': [string, Link];
+  'link:delete': [string];
+  'sticker:add': [Sticker];
+  'sticker:update': [string, Sticker];
+  'sticker:delete': [string];
+  'postit:add': [Postit];
+  'postit:update': [string, Postit];
+  'postit:delete': [string];
+  'timeline:add': [TimelineEvent];
+}
+
+/** Arguments du hook `useCollaboration`. */
+export interface UseCollaborationArgs {
+  roomId?: string | null;
+  userName?: string | null;
+  wsUrl?: string;
+  collabMode?: boolean;
 }

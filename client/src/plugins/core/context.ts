@@ -13,6 +13,7 @@
  *   if (!ctx.addEntity) return <p>Indisponible dans ce mode</p>;
  */
 
+import type { Palette } from '../../lib/theme.tsx';
 import { api } from '../../lib/api.ts';
 import type { Entity, Link, Sticker, Postit, Comment } from '../../lib/graphTypes.ts';
 import type { EntityMeta } from '../../lib/entityTypes.ts';
@@ -74,7 +75,7 @@ export interface PluginContextSource {
   bulkAdd?: (payload: BulkPayload) => BulkResult | null;
   selectedId?: string | null;
   setSelectedId?: (id: string | null) => void;
-  theme?: Record<string, string>;
+  theme?: Palette;
   onClose?: () => void;
   settings?: PluginSettings;
   updateSettings?: (key: string, value: unknown) => void;
@@ -106,11 +107,11 @@ export const PLUGIN_MODES = ['fullscreen', 'entity-tab'];
  * l'utilisateur connecté, et le serveur reste seul juge des accès.
  */
 function buildApi() {
-  const call = (method: string) => (path: string, body?: unknown) => {
+  const call = (method: string) => <T = unknown>(path: string, body?: unknown): Promise<T> => {
     if (typeof path !== 'string' || !path.startsWith('/')) {
       return Promise.reject(new Error('chemin d\'API invalide (doit commencer par "/")'));
     }
-    return api(`/api${path}`, {
+    return api<T>(`/api${path}`, {
       method,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });

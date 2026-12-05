@@ -42,7 +42,7 @@ describe('couleurs d’état (thématisées)', () => {
   it('LINK_STRENGTHS désigne des jetons, jamais des teintes', () => {
     for (const s of LINK_STRENGTHS) {
       expect(s.tone, `${s.id}`).toMatch(/^[a-zA-Z]+$/);
-      expect((s as any).badgeColor, `${s.id}`).toBeUndefined();
+      expect((s as Record<string, unknown>).badgeColor, `${s.id}`).toBeUndefined();
     }
   });
 

@@ -1,3 +1,4 @@
+import type { Palette } from '../../lib/theme.tsx';
 import React, { useEffect, useRef, useMemo, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import type { LeafletMouseEvent, Layer, TileLayer } from 'leaflet';
 import type { Entity, Link } from '../../lib/graphTypes.ts';
@@ -12,7 +13,7 @@ import { useT } from '../../i18n';
 
 // ═══ SMALL COMPONENTS ═══
 // Theme-aware button
-function Btn({ active, color, children, onClick, style, t }: { active?: boolean; color?: string; children?: ReactNode; onClick?: () => void; style?: CSSProperties; t?: Record<string, string> }) {
+function Btn({ active, color, children, onClick, style, t }: { active?: boolean; color?: string; children?: ReactNode; onClick?: () => void; style?: CSSProperties; t?: Palette }) {
   return <button onClick={onClick} style={{ padding: '4px 10px', fontSize: 11, fontWeight: 600, borderRadius: 6,
     background: active ? (color || t?.accent || '#3b82f6') + '20' : (t?.surfaceAlt || '#1e293b'),
     color: active ? (color || t?.accent || '#3b82f6') : (t?.textSecondary || '#94a3b8'),
@@ -38,7 +39,7 @@ const TRAJ_COLORS = [
 interface Props {
   entities: Entity[];
   links?: Link[];
-  theme: Record<string, string>;
+  theme: Palette;
   onClose?: () => void;
   settings?: PluginSettings;
   selectedId?: string | null;

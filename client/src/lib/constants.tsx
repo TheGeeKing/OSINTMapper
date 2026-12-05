@@ -1,4 +1,5 @@
 import { getLocale } from '../i18n';
+import type { Palette } from './theme.tsx';
 // ============================================================================
 // OSINTMapper Constants - Entity types, Link types, Helpers
 // Extracted from v1 monolith
@@ -7,6 +8,12 @@ import { getLocale } from '../i18n';
 // ============================================================================
 // CATEGORIES - 18 catégories (« Autre » reste en dernier : c'est le fourre-tout)
 // ============================================================================
+
+/** Une entrée du catalogue, enrichie de sa catégorie (cf. `ALL_ITEMS`). */
+export interface CatalogItem {
+  id: string; label: string; desc: string; color: string;
+  category: string; categoryLabel: string; categoryIcon: string;
+}
 
 export const CATEGORIES = [
   { id: "person", label: "Personne", icon: "👤", color: "#6366f1", items: [
@@ -221,7 +228,7 @@ export const CATEGORIES = [
   ]},
 ];
 
-export const ALL_ITEMS: Record<string, any> = {};
+export const ALL_ITEMS: Record<string, CatalogItem> = {};
 CATEGORIES.forEach(c => c.items.forEach(it => { ALL_ITEMS[it.id] = { ...it, category: c.id, categoryLabel: c.label, categoryIcon: c.icon }; }));
 
 // Sous-types retirés du catalogue parce qu'ils doublonnaient un autre. Les
@@ -256,7 +263,7 @@ function getPhoneFlag(label: string){if(!label)return null;const m=label.match(/
 
 // ADDRESS NORMALIZATION (FR abbreviations)
 const ADDR_ABBR={"imp.":"impasse","imp ":"impasse ","bd ":"boulevard ","bd.":"boulevard","bld ":"boulevard ","bld.":"boulevard","av.":"avenue","av ":"avenue ","pl.":"place","pl ":"place ","rte ":"route ","rte.":"route","chem.":"chemin","chem ":"chemin ","all.":"allée","all ":"allée ","sq.":"square","sq ":"square ","fg.":"faubourg","fg ":"faubourg ","pass.":"passage","pass ":"passage ","res.":"résidence","res ":"résidence ","lot.":"lotissement","lot ":"lotissement ","zac ":"zone d'aménagement ","zi ":"zone industrielle ","crs ":"cours ","crs.":"cours","quai ":"quai ","r.":"rue","r ":"rue "};
-function normalizeAddress(addr: any){let s=addr;for(const[ab,full]of Object.entries(ADDR_ABBR)){s=s.replace(new RegExp("\\b"+ab.replace(".","\\."),"gi"),full);}return s;}
+function normalizeAddress(addr: string){let s=addr;for(const[ab,full]of Object.entries(ADDR_ABBR)){s=s.replace(new RegExp("\\b"+ab.replace(".","\\."),"gi"),full);}return s;}
 
 // DATE FORMATTER FR
 export function fmtDate(d: string | number | Date){if(!d)return"";try{const dt=new Date(d);return dt.toLocaleDateString(getLocale(),{day:"2-digit",month:"2-digit",year:"numeric"})+" "+dt.toLocaleTimeString(getLocale(),{hour:"2-digit",minute:"2-digit"});}catch{return"";}}
@@ -266,7 +273,7 @@ export function fmtDateShort(d: string | number | Date){if(!d)return"";try{retur
 // fiabilité d'un lien est un ÉTAT, elle doit suivre le thème actif. Les
 // couleurs de catégorie ci-dessus, elles, identifient une donnée et restent
 // stables d'un thème à l'autre.
-export const LINK_STRENGTHS = [
+export const LINK_STRENGTHS: { id: string; label: string; desc: string; width: number; dash: string; opacity: number; badge: string; tone: keyof Palette; min: number }[] = [
   { id: "confirmed", label: "✓ Confirmé", desc: "70% et plus", width: 2.5, dash: "", opacity: 1, badge: "✓", tone: "success", min: 70 },
   { id: "probable", label: "~ Probable", desc: "30% à 69%", width: 1.8, dash: "", opacity: 0.8, badge: "~", tone: "warning", min: 30 },
   { id: "possible", label: "? Possible", desc: "1% à 29%", width: 1.2, dash: "6 4", opacity: 0.5, badge: "?", tone: "danger", min: 1 },
@@ -365,7 +372,7 @@ export const I = {
   users:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
   clock:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
   copy:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
-  chev:(o: any)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
+  chev:(o: boolean)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
   bolt:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
   grid:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>,
 };

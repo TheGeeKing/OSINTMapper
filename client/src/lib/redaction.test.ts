@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { maskValue, redactCase, MASK } from './redaction.ts';
 
-const ent = (id: string, subtype: string, label: string, props = {}, extra = {}) => ({
-  id, subtype, label, description: '', notes: '', metadata: { props, ...((extra as any).metadata || {}) }, ...extra, ...((extra as any).metadata ? { metadata: { props, ...(extra as any).metadata } } : {}),
+interface Meta { props: Record<string, string>; tags: string[]; aliases: string[]; _history: { action: string }[]; custom_rows: { value: string }[]; [k: string]: unknown }
+const ent = (id: string, subtype: string, label: string, props: Record<string, string> = {}, extra: Record<string, unknown> & { metadata?: Record<string, unknown> } = {}) => ({
+  id, subtype, label, description: '', notes: '', ...extra, metadata: { props, ...(extra.metadata || {}) } as Meta,
 });
 
 describe('maskValue', () => {
@@ -44,7 +45,7 @@ describe('redactCase: schema fields', () => {
 
   it('masks each sensitive field in its own style and leaves the others alone', () => {
     const r = redactCase({ entities: [bob, iban, card, key, mac] });
-    const by = Object.fromEntries(r.entities.map((e: any) => [e.id, e]));
+    const by = Object.fromEntries(r.entities.map((e) => [e.id, e]));
     expect(by.p1.metadata.props).toEqual({ first_name: 'Bob', national_id: '•••• 3456' });
     expect(by.f1.metadata.props).toEqual({ iban: '•••• 5432', bank: 'Barclays' });
     expect(by.f2.metadata.props.pan).toBe('411111••••••1111');
@@ -147,7 +148,7 @@ describe('free rows', () => {
     { id: 'b', key: 'Pointure', value: '43', sensitive: false }] } };
   it('masks sensitive rows only, and scrubs the value from free text', () => {
     const r = redactCase({ entities: [e] });
-    expect(r.entities[0].metadata.custom_rows.map((x: any) => x.value)).toEqual(['••••', '43']);
+    expect(r.entities[0].metadata.custom_rows.map((x) => x.value)).toEqual(['••••', '43']);
     expect(r.entities[0].description).not.toContain('SECRET-4242');
     expect(r.masked).toBe(2);
     expect(e.metadata.custom_rows[0].value).toBe('SECRET-4242');

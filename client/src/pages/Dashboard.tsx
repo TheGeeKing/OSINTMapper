@@ -40,7 +40,7 @@ export default function Dashboard() {
 
   const fetchCases = async () => {
     try {
-      const data = await api('/api/cases');
+      const data = await api<CaseSummary[]>('/api/cases');
       setCases(data);
     } catch {} finally { setLoading(false); }
   };
@@ -56,7 +56,7 @@ export default function Dashboard() {
       return;
     }
     try {
-      const data = await api('/api/cases', {
+      const data = await api<{ id: string }>('/api/cases', {
         method: 'POST',
         body: JSON.stringify({
           title: newCase.title, description: newCase.description,
@@ -70,7 +70,7 @@ export default function Dashboard() {
     } catch (e) { alert(errMessage(e)); }
   };
 
-  const handleDelete = async (id: any, title: any) => {
+  const handleDelete = async (id: string, title: string) => {
     if (!confirm(tr('dashboard.supprimer.confirmation', { titre: title }))) return;
     await api(`/api/cases/${id}`, { method: 'DELETE' });
     fetchCases();
@@ -79,6 +79,7 @@ export default function Dashboard() {
   const inp = { width: '100%', padding: '10px 14px', background: t.surfaceAlt, border: `1px solid ${t.border}`, borderRadius: 8, color: t.text, fontSize: 14, outline: 'none', fontFamily: 'inherit' };
   const roleColors: Record<string, string> = { ADMIN: '#f59e0b', ANALYST: '#10b981', READER: '#6366f1', OWNER: '#58a6ff' };
 
+  if (!user) return null; // ProtectedRoute garantit une session ; ceci rassure aussi le typage
   return (
     <div style={{ minHeight: '100vh', background: t.bg, color: t.text, fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" }}>
       {/* Nav */}
@@ -135,7 +136,7 @@ export default function Dashboard() {
               <textarea value={newCase.description} onChange={e => setNewCase({ ...newCase, description: e.target.value })} placeholder={tr('dashboard.creer.champDescription')} rows={2} style={{ ...inp, resize: 'vertical' }} />
               <TagInput
                 tags={newCase.tags}
-                onChange={(tags: any) => setNewCase(c => ({ ...c, tags }))}
+                onChange={(tags: string[]) => setNewCase(c => ({ ...c, tags }))}
                 t={t}
                 placeholder={tr('dashboard.creer.champEtiquettes')}
               />

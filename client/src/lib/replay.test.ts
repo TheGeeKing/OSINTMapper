@@ -49,13 +49,13 @@ describe('préparation du rejeu', () => {
 describe('filtrage à un instant', () => {
   it('ne montre que ce qui existait alors', () => {
     const v = visibleAt(graphe, T('2024-01-02T12:00:00Z'));
-    expect(v.entities.map((e: any) => e.id)).toEqual(['e1', 'e2']);
+    expect(v.entities.map((e) => e.id)).toEqual(['e1', 'e2']);
     expect(v.links).toHaveLength(0);
   });
 
   it('révèle le lien une fois ses deux extrémités présentes', () => {
     const v = visibleAt(graphe, T('2024-01-03T12:00:00Z'));
-    expect(v.links.map((l: any) => l.id)).toEqual(['l1']);
+    expect(v.links.map((l) => l.id)).toEqual(['l1']);
   });
 
   it('masque un lien dont une extrémité n’est pas encore apparue', () => {
@@ -67,7 +67,7 @@ describe('filtrage à un instant', () => {
   it('affiche dès le début les éléments sans date', () => {
     const avec = { ...graphe, entities: [...graphe.entities, { id: 'ancien', label: 'Ancien' }] };
     const v = visibleAt(avec, T('2024-01-01T00:00:00Z'));
-    expect(v.entities.map((e: any) => e.id)).toEqual(['ancien']);
+    expect(v.entities.map((e) => e.id)).toEqual(['ancien']);
   });
 
   it('relie les post-its comme les entités', () => {

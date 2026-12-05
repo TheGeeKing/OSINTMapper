@@ -12,7 +12,7 @@
  * translated again afterwards.
  */
 import { useMemo } from 'react';
-import { CATEGORIES, LINK_TYPES, LEGACY_SUBTYPES } from './constants.tsx';
+import { CATEGORIES, LINK_TYPES, LEGACY_SUBTYPES, type CatalogItem } from './constants.tsx';
 import { useT, traduire, type Translator } from '../i18n';
 
 export function traduireConstantes(tr: Translator) {
@@ -28,7 +28,7 @@ export function traduireConstantes(tr: Translator) {
 
   // Flat index, rebuilt exactly as in constants.jsx so consumers see no
   // difference in shape.
-  const allItems: Record<string, any> = {};
+  const allItems: Record<string, CatalogItem> = {};
   categories.forEach(c => c.items.forEach(it => {
     allItems[it.id] = { ...it, category: c.id, categoryLabel: c.label, categoryIcon: c.icon };
   }));

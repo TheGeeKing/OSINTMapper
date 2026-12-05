@@ -1,3 +1,4 @@
+import type { Palette } from '../lib/theme.tsx';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { buildGroups } from '../lib/timelineGroups.ts';
 import { getLocale, useT } from '../i18n';
@@ -16,7 +17,7 @@ interface VisStandalone { DataSet: typeof DataSet; moment: (date: MomentInput) =
 interface Props {
   events: TimelineEntry[];
   entities?: { id: string; label?: string }[];
-  theme: Record<string, string>;
+  theme: Palette;
   onMinimize?: () => void;
   onClose?: () => void;
   onSelectEntity?: (id: string) => void;
@@ -59,7 +60,7 @@ function esc(s: unknown) {
 }
 
 /** Surcharge du thème de vis-timeline (sa feuille par défaut est claire). */
-function visTheme(t: Record<string, string>) {
+function visTheme(t: Palette) {
   return `
 .om-tl .vis-timeline { border: none; font-family: inherit; font-size: 12px; }
 .om-tl .vis-panel, .om-tl .vis-labelset .vis-label,

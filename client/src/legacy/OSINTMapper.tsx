@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo, Fragment, type ReactNode, type ChangeEvent, type Key, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent } from "react";
 import { resolveOverlapPositions } from "../lib/layout.ts";
-import { themes, resolveTheme } from "../lib/theme.tsx";
+import { themes, resolveTheme, type Palette } from "../lib/theme.tsx";
 import { useCollaboration } from "./useCollaboration.ts";
 import { initPluginEngine } from "../plugins/registry.ts";
 import { registerRuntimePlugins } from "../plugins/runtime.ts";
@@ -23,7 +23,7 @@ const pluginEngine = initPluginEngine();
 let runtimePluginsReady = false;
 
 // ============================================================================
-import { LINK_STRENGTHS, getStrengthFromConfidence } from "../lib/constants.tsx";
+import { type CatalogItem, LINK_STRENGTHS, getStrengthFromConfidence } from "../lib/constants.tsx";
 import { useConstantes, libellePlugin, nomPlugin } from "../lib/constantesTraduites.ts";
 import { searchEntities } from "../lib/entityIndex.ts";
 import { buildCaseJson } from "../lib/caseExport.ts";
@@ -35,6 +35,17 @@ import type { Entity, Link, Sticker, Postit, TimelineEvent, TimelineEntry, GeoPo
 import type { CaseMember } from "../lib/collabTypes.ts";
 import type { BulkPayload, BulkResult } from "../plugins/core/context.ts";
 /** What the canvas handlers read from a mouse event (React's or a plain one). */interface PointerLike { stopPropagation: () => void; button: number; clientX: number; clientY: number }
+
+/** Geste souris en cours : ce qui est saisi et d'où il est parti. */
+type MouseDownInfo = { sx: number; sy: number; moved: boolean; linking?: boolean } & (
+  | { kind: 'stamp' }
+  | { kind: 'entity' | 'sticker' | 'postit'; eid: string; ox: number; oy: number }
+);
+/** Menu contextuel : un seul des identifiants est renseigné, selon la cible. */
+const ORIGIN = { x: 0, y: 0 };
+interface CtxMenuState { x: number; y: number; canvas?: boolean; canvasPos?: { x: number; y: number }; linkId?: string; entityId?: string; postitId?: string; stickerId?: string }
+interface Point { x: number; y: number }
+interface SelectionBox { x1: number; y1: number; x2: number; y2: number }
 
 
 // Entity card dimensions
@@ -51,7 +62,7 @@ const ENT_W = 220, ENT_H = 88, ENT_HW = 110, ENT_HH = 44;
  * le centre de la cible. Et l'étiquette, posée au milieu de la courbe, était
  * décalée du même côté pour tous les liens, ce qui déséquilibrait le graphe.
  */
-const linkPath = (x1: any, y1: any, x2: any, y2: any) => ({
+const linkPath = (x1: number, y1: number, x2: number, y2: number) => ({
   path: `M ${x1} ${y1} L ${x2} ${y2}`,
   mx: (x1 + x2) / 2,
   my: (y1 + y2) / 2,
@@ -63,7 +74,7 @@ const linkPath = (x1: any, y1: any, x2: any, y2: any) => ({
 const STATUS_ORDER = ["confirmed", "unverified", "denied", "archived"];
 
 // `tone` : jeton du thème, résolu au rendu (cf. LINK_STRENGTHS).
-const STATUS_DOT: Record<string, { icon: string; tone: string }> = {
+const STATUS_DOT: Record<string, { icon: string; tone: keyof Palette }> = {
   confirmed: { icon: "✓", tone: "success" },
   unverified: { icon: "?", tone: "warning" },
   denied: { icon: "✕", tone: "danger" },
@@ -76,7 +87,7 @@ function getPhoneFlag(label: string){if(!label)return null;const m=label.match(/
 
 // ADDRESS NORMALIZATION (FR abbreviations)
 const ADDR_ABBR={"imp.":"impasse","imp ":"impasse ","bd ":"boulevard ","bd.":"boulevard","bld ":"boulevard ","bld.":"boulevard","av.":"avenue","av ":"avenue ","pl.":"place","pl ":"place ","rte ":"route ","rte.":"route","chem.":"chemin","chem ":"chemin ","all.":"allée","all ":"allée ","sq.":"square","sq ":"square ","fg.":"faubourg","fg ":"faubourg ","pass.":"passage","pass ":"passage ","res.":"résidence","res ":"résidence ","lot.":"lotissement","lot ":"lotissement ","zac ":"zone d'aménagement ","zi ":"zone industrielle ","crs ":"cours ","crs.":"cours","quai ":"quai ","r.":"rue","r ":"rue "};
-function normalizeAddress(addr: any){let s=addr;for(const[ab,full]of Object.entries(ADDR_ABBR)){s=s.replace(new RegExp("\\b"+ab.replace(".","\\."),"gi"),full);}return s;}
+function normalizeAddress(addr: string){let s=addr;for(const[ab,full]of Object.entries(ADDR_ABBR)){s=s.replace(new RegExp("\\b"+ab.replace(".","\\."),"gi"),full);}return s;}
 
 // DATE FORMATTER FR
 // Les dates suivaient « fr-FR » en dur : elles suivent la langue choisie.
@@ -112,7 +123,7 @@ const POSTIT_COLORS = ["#fef08a","#bbf7d0","#bfdbfe","#fecaca","#e9d5ff","#fed7a
 const genId = () => Math.random().toString(36).slice(2, 10);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const getCenter = (e: { x: number; y: number; }) => ({ x: e.x + 80, y: e.y + 30 });
-const getEdge = (c: { x: any; y: any; hw?: number; hh?: number; }, tgt: { x: any; y: any; hw?: number; hh?: number; }, hw = 80, hh = 30) => { const dx=tgt.x-c.x,dy=tgt.y-c.y; if(!dx&&!dy)return c; const s=Math.abs(dx)/hw>Math.abs(dy)/hh?hw/Math.abs(dx):hh/Math.abs(dy); return{x:c.x+dx*s,y:c.y+dy*s}; };
+const getEdge = (c: { x: number; y: number; hw?: number; hh?: number }, tgt: { x: number; y: number; hw?: number; hh?: number }, hw = 80, hh = 30) => { const dx=tgt.x-c.x,dy=tgt.y-c.y; if(!dx&&!dy)return c; const s=Math.abs(dx)/hw>Math.abs(dy)/hh?hw/Math.abs(dx):hh/Math.abs(dy); return{x:c.x+dx*s,y:c.y+dy*s}; };
 
 const I = {
   search:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>,
@@ -128,7 +139,7 @@ const I = {
   users:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
   clock:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
   copy:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
-  chev:(o: any)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
+  chev:(o: boolean)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
   bolt:<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
   grid:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>,
   undo:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.36 2.64L3 13"/></svg>,
@@ -141,7 +152,8 @@ const POS_THROTTLE_MS = 50;
 
 // Tooltip component
 
-export default function OSINTMapper({ caseId: propCaseId, userName: propUserName, userRole: propUserRole, onQuit, collabMode: propCollabMode }: any) {
+interface OSINTMapperProps { caseId: string; userName?: string; userRole?: string; onQuit?: () => void; collabMode?: boolean }
+export default function OSINTMapper({ caseId: propCaseId, userName: propUserName, userRole: propUserRole, onQuit, collabMode: propCollabMode }: OSINTMapperProps) {
   // Libellés d'entités et de liens dans la langue courante. `t` reste la
   // PALETTE dans tout ce fichier ; la traduction est `tr`.
   const { CATEGORIES, ALL_ITEMS, LINK_TYPES } = useConstantes();
@@ -167,8 +179,8 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // désactivé, `t` serait indéfini et toute l'interface planterait à la
   // première lecture de couleur.
   const availableThemes = useMemo(() => {
-    const fromPlugins: Record<string, any> = {};
-    for (const [id, th] of Object.entries(pluginEngine.getThemes())) fromPlugins[id] = th.colors;
+    const fromPlugins: Record<string, Palette> = {};
+    for (const [id, th] of Object.entries(pluginEngine.getThemes())) fromPlugins[id] = th.colors as Palette;
     return { ...themes, ...fromPlugins };
   }, [pluginTick]);
   const themeMeta = useMemo(() => pluginEngine.getThemes(), [pluginTick]);
@@ -214,7 +226,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     window.history.pushState({}, "", path);
   }, []);
 
-  const saveSession = useCallback((name: string, room: any, mode: any) => {
+  const saveSession = useCallback((name: string, room: string, mode: string) => {
     sessionStorage.setItem(S_KEY, JSON.stringify({ name, room, mode }));
     localStorage.setItem(P_KEY, name);
   }, []);
@@ -229,7 +241,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
   // Enter a case
   const isCreatorRef = useRef(false);
-  const enterCase = useCallback((name: any, room: any, mode: string, creator=false) => {
+  const enterCase = useCallback((name: string, room: string, mode: string, creator=false) => {
     isCreatorRef.current = creator;
     setActiveRoom(room);
     setLobbyMode(mode);
@@ -251,7 +263,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // La source de vérité reste le serveur (403 sur /save, écritures Yjs
   // filtrées) ; ceci ne fait que cesser de promettre ce qui sera refusé.
   // Rejeu chronologique : instant de coupe, ou null hors rejeu.
-  const [replayAt, setReplayAt] = useState<any>(null);
+  const [replayAt, setReplayAt] = useState<number | null>(null);
   const enRejeu = replayAt !== null;
   const isViewer = collab.collabRole === "viewer" || enRejeu;
 
@@ -302,8 +314,8 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   const entitiesRef = useRef(entities);
   entitiesRef.current = entities;
   const [links, setLinks] = useState<Link[]>([]);
-  const [selectedId, setSelectedId] = useState<any>(null);
-  const [selectedLinkId, setSelectedLinkId] = useState<any>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
   const [stickers, setStickers] = useState<Sticker[]>([]);
   const [postits, setPostits] = useState<Postit[]>([]);
 
@@ -312,46 +324,46 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // touche QUE le rendu : l'état et le document Yjs restent intacts.
   const grapheComplet = useMemo(()=>({entities,links,stickers,postits}),[entities,links,stickers,postits]);
   const vue = useMemo(()=>visibleAt(grapheComplet,replayAt),[grapheComplet,replayAt]);
-  const [selectedStickerId, setSelectedStickerId] = useState<any>(null);
-  const [selectedPostitId, setSelectedPostitId] = useState<any>(null);
-  const [editingPostit, setEditingPostit] = useState<any>(null);
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
+  const [selectedPostitId, setSelectedPostitId] = useState<string | null>(null);
+  const [editingPostit, setEditingPostit] = useState<string | null>(null);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [toolbarTab, setToolbarTab] = useState("stickers");
-  const [stampSticker, setStampSticker] = useState<any>(null);
+  const [stampSticker, setStampSticker] = useState<(typeof STICKERS)[number] | null>(null);
   const [expandedEntities, setExpandedEntities] = useState(new Set());
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef({ x:0,y:0,px:0,py:0 });
-  const canvasRef = useRef<any>(null);
-  const canvasWrapRef = useRef<any>(null);
-  const svgRef = useRef<any>(null);
-  const [dragging, setDragging] = useState<any>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   const dragOffset = useRef({ x:0,y:0 });
-  const [linkingFrom, setLinkingFrom] = useState<any>(null);
-  const [linkMousePos, setLinkMousePos] = useState<any>(null);
-  const holdTimer = useRef<any>(null);
-  const mouseDownInfo = useRef<any>(null);
+  const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
+  const [linkMousePos, setLinkMousePos] = useState<Point | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mouseDownInfo = useRef<MouseDownInfo | null>(null);
   const [holdActive, setHoldActive] = useState(false);
-  const [editingLabel, setEditingLabel] = useState<any>(null);
+  const [editingLabel, setEditingLabel] = useState<string | null>(null);
   const [multiSelection, setMultiSelection] = useState<string[]>([]);
-  const [ctxMenu, setCtxMenu] = useState<any>(null);
+  const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   // Export PDF / JSON : champs sensibles masqués (voir lib/redaction.js). Désactivé par défaut.
   const [exportRedacted, setExportRedacted] = useState(false);
   const [openCats, setOpenCats] = useState(new Set());
-  const [favorites, setFavorites] = useState(new Set());
+  const [favorites, setFavorites] = useState<Set<string>>(new Set());
   // null = fermée, 'full' = frise plein écran, 'mini' = panneau compact.
   // Le bouton ouvre désormais la frise ; « Réduire » ramène à l'ancien panneau.
-  const [timelineView, setTimelineView] = useState<any>(null);
+  const [timelineView, setTimelineView] = useState<'full' | 'mini' | null>(null);
   const showTimeline = timelineView !== null;
   const [showChat, setShowChat] = useState(false);
   const [ownerBannerVisible, setOwnerBannerVisible] = useState(false);
-  const ownerBannerTimer = useRef<any>(null);
-  const chatInputRef = useRef<any>(null);
-  const chatEndRef = useRef<any>(null);
+  const ownerBannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
   // Map is now a plugin (see plugins/map/Panel.tsx)
   const [showPlugins, setShowPlugins] = useState(false);
 
@@ -396,11 +408,11 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       .catch(()=>{});
     return()=>{vivant=false;};
   },[activeRoom,serverUrl]);
-  const [activePlugin, setActivePlugin] = useState<any>(null);
+  const [activePlugin, setActivePlugin] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
-  const [selectionBox, setSelectionBox] = useState<any>(null); // {x1,y1,x2,y2} in canvas coords
-  const selBoxStart = useRef<any>(null);
+  const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null); // {x1,y1,x2,y2} in canvas coords
+  const selBoxStart = useRef<Point | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [showCollaborators, setShowCollaborators] = useState(true);
   const [showCollabDropdown, setShowCollabDropdown] = useState(false);
@@ -410,20 +422,20 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // ouvrir /room/<id> ne donne plus aucun accès à l'enquête.
   const [inviteLink, setInviteLink] = useState("");
   const [inviteError, setInviteError] = useState("");
-  const collabList = useMemo(()=>Object.entries(collab.collaborators).map(([id,c])=>({id,...(c as any)})),[collab.collaborators]);
+  const collabList = useMemo(()=>Object.entries(collab.collaborators).map(([id,c])=>({...c,id})),[collab.collaborators]);
 
   // Auto-switch to collab mode when someone joins the room
   useEffect(()=>{
     if(collabList.length>0&&lobbyMode==="solo") setLobbyMode("collab");
   },[collabList.length]);
-  const [copiedEntity, setCopiedEntity] = useState<any>(null);
+  const [copiedEntity, setCopiedEntity] = useState<Entity | null>(null);
 
 
   const selectedEntity = entities.find((e)=>e.id===selectedId);
   const selectedLink = links.find((l)=>l.id===selectedLinkId);
-  const logAction = useCallback((a: any) => {
+  const logAction = useCallback((a: string) => {
     const event = {id:genId(),action:a,timestamp:new Date().toISOString(),user:lobbyName||traduire('commun.vous')};
-    setTimeline((p: string | any[])=>[event,...p.slice(0,99)]);
+    setTimeline((p)=>[event,...p.slice(0,99)]);
     collab.sendTimelineEvent(event);
   },[lobbyName,collab.sendTimelineEvent]);
   const screenToCanvas = useCallback((sx: number,sy: number)=>{const r=canvasRef.current?.getBoundingClientRect();if(!r)return{x:sx,y:sy};return{x:(sx-r.left-pan.x)/zoom,y:(sy-r.top-pan.y)/zoom};},[pan,zoom]);
@@ -437,7 +449,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
    * socket : l'intéressé revient d'un simple rechargement. Ici l'accès est
    * révoqué en base, et le serveur coupe ses sockets dans la foulée.
    */
-  const retirerMembre = useCallback(async (userId: string | number | boolean, nom: any)=>{
+  const retirerMembre = useCallback(async (userId: string, nom: string)=>{
     if(!activeRoom) return;
     if(!confirm(tr('collab.confirm.retirer',{nom}))) return;
     try{
@@ -445,7 +457,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       const d = await r.json().catch(()=>({}));
       if(!r.ok){ alert(d.error||tr('graphe.retraitImpossible')); return; }
       logAction(`${nom} retiré de l'enquête`);
-      setMembres((p: any[])=>p.filter((m)=>m.id!==userId));
+      setMembres((p)=>p.filter((m)=>m.id!==userId));
     }catch(e){ alert(tr('graphe.erreurReseau',{message:errMessage(e)})); }
   },[activeRoom,serverUrl,logAction]);
 
@@ -486,7 +498,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // à jour asynchrones (uploads multi-fichiers) lisent toujours l'état frais
   // et n'écrasent pas metadata.files / photo entre deux réponses.
   const updateEntity = useCallback((id: string,u: Partial<Entity> | ((e: Entity) => Partial<Entity>))=>{if(isViewerRef.current)return;
-    let patch=u;
+    let patch: Partial<Entity> | undefined = typeof u === "function" ? undefined : u;
     setEntities((p)=>p.map((e)=>{
       if(e.id!==id)return e;
       patch=typeof u==="function"?u(e):u;
@@ -500,16 +512,16 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // doc partagé : chaque client les filtrait de son côté, mais ils y survivaient.
   // On les supprime explicitement, dans la MÊME transaction que l'entité - ainsi
   // une annulation restitue l'entité avec ses liens, et pas une entité isolée.
-  const deleteEntity = useCallback((id: any)=>{if(isViewerRef.current)return;const ent=entities.find((e)=>e.id===id);const dead=links.filter((l)=>l.from===id||l.to===id);setEntities((p: any[])=>p.filter((e)=>e.id!==id));setLinks((p: any[])=>p.filter((l)=>l.from!==id&&l.to!==id));if(selectedId===id){setSelectedId(null);setRightPanelOpen(false);}logAction(`"${ent?.label}" supprimée`);collab.batch(()=>{dead.forEach((l)=>collab.sendLinkDelete(l.id));collab.sendEntityDelete(id);});},[entities,links,selectedId,logAction,lobbyMode,collab.batch,collab.sendEntityDelete,collab.sendLinkDelete]);
+  const deleteEntity = useCallback((id: string)=>{if(isViewerRef.current)return;const ent=entities.find((e)=>e.id===id);const dead=links.filter((l)=>l.from===id||l.to===id);setEntities((p)=>p.filter((e)=>e.id!==id));setLinks((p)=>p.filter((l)=>l.from!==id&&l.to!==id));if(selectedId===id){setSelectedId(null);setRightPanelOpen(false);}logAction(`"${ent?.label}" supprimée`);collab.batch(()=>{dead.forEach((l)=>collab.sendLinkDelete(l.id));collab.sendEntityDelete(id);});},[entities,links,selectedId,logAction,lobbyMode,collab.batch,collab.sendEntityDelete,collab.sendLinkDelete]);
   // Dupliquer et coller n'écrivaient que l'état local : la copie n'existait pour
   // personne d'autre, n'était pas annulable, et disparaissait à la première
   // resynchronisation venue d'un collaborateur.
-  const duplicateEntity = useCallback((id: any)=>{if(isViewerRef.current)return;const s=entitiesRef.current.find((e)=>e.id===id);if(!s)return;const copy={...s,id:genId(),x:s.x+30,y:s.y+30,label:s.label+" (copie)",metadata:{...s.metadata}};const apres=[...entitiesRef.current,copy];setEntities(apres);logAction(`"${s.label}" dupliquée`);collab.sendEntityAdd(copy);resolveOverlaps([copy.id],apres);},[entities,logAction,collab.sendEntityAdd]);
-  const copyEntity = useCallback((id: any)=>{const s=entities.find((e)=>e.id===id);if(s)setCopiedEntity({...s});},[entities]);
-  const pasteEntity = useCallback((cx: any,cy: any)=>{if(isViewerRef.current)return;if(!copiedEntity)return;const copy={...copiedEntity,id:genId(),x:cx,y:cy,label:copiedEntity.label+" (copie)",metadata:{...copiedEntity.metadata}};const apres=[...entitiesRef.current,copy];setEntities(apres);logAction(`"${copiedEntity.label}" collée`);collab.sendEntityAdd(copy);resolveOverlaps([copy.id],apres);},[copiedEntity,logAction,collab.sendEntityAdd]);
-  const addLink = useCallback((from: any,to: any)=>{if(isViewerRef.current)return;if(from===to)return;if(links.find((l)=>(l.from===from&&l.to===to)||(l.from===to&&l.to===from)))return;const lk={id:genId(),from,to,type:"related",label:"",color:LINK_TYPES[0].color,strength:"unknown",confidence:50,date:"",comments:[],author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setLinks((p: any)=>[...p,lk]);logAction("Lien créé");collab.sendLinkAdd(lk);return lk;},[links,logAction,lobbyMode,collab.sendLinkAdd]);
-  const updateLink = useCallback((id: any,u: any)=>{if(isViewerRef.current)return;setLinks((p: any[])=>p.map((l)=>l.id===id?{...l,...u}:l));collab.sendLinkUpdate(id,u);},[lobbyMode,collab.sendLinkUpdate]);
-  const deleteLink = useCallback((id: any)=>{if(isViewerRef.current)return;setLinks((p: any[])=>p.filter((l)=>l.id!==id));if(selectedLinkId===id)setSelectedLinkId(null);logAction("Lien supprimé");collab.sendLinkDelete(id);},[selectedLinkId,logAction,lobbyMode,collab.sendLinkDelete]);
+  const duplicateEntity = useCallback((id: string)=>{if(isViewerRef.current)return;const s=entitiesRef.current.find((e)=>e.id===id);if(!s)return;const copy={...s,id:genId(),x:s.x+30,y:s.y+30,label:s.label+" (copie)",metadata:{...s.metadata}};const apres=[...entitiesRef.current,copy];setEntities(apres);logAction(`"${s.label}" dupliquée`);collab.sendEntityAdd(copy);resolveOverlaps([copy.id],apres);},[entities,logAction,collab.sendEntityAdd]);
+  const copyEntity = useCallback((id: string)=>{const s=entities.find((e)=>e.id===id);if(s)setCopiedEntity({...s});},[entities]);
+  const pasteEntity = useCallback((cx: number,cy: number)=>{if(isViewerRef.current)return;if(!copiedEntity)return;const copy={...copiedEntity,id:genId(),x:cx,y:cy,label:copiedEntity.label+" (copie)",metadata:{...copiedEntity.metadata}};const apres=[...entitiesRef.current,copy];setEntities(apres);logAction(`"${copiedEntity.label}" collée`);collab.sendEntityAdd(copy);resolveOverlaps([copy.id],apres);},[copiedEntity,logAction,collab.sendEntityAdd]);
+  const addLink = useCallback((from: string,to: string)=>{if(isViewerRef.current)return;if(from===to)return;if(links.find((l)=>(l.from===from&&l.to===to)||(l.from===to&&l.to===from)))return;const lk={id:genId(),from,to,type:"related",label:"",color:LINK_TYPES[0].color,strength:"unknown",confidence:50,date:"",comments:[],author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setLinks(p=>[...p,lk]);logAction("Lien créé");collab.sendLinkAdd(lk);return lk;},[links,logAction,lobbyMode,collab.sendLinkAdd]);
+  const updateLink = useCallback((id: string,u: Partial<Link>)=>{if(isViewerRef.current)return;setLinks((p)=>p.map((l)=>l.id===id?{...l,...u}:l));collab.sendLinkUpdate(id,u);},[lobbyMode,collab.sendLinkUpdate]);
+  const deleteLink = useCallback((id: string)=>{if(isViewerRef.current)return;setLinks((p)=>p.filter((l)=>l.id!==id));if(selectedLinkId===id)setSelectedLinkId(null);logAction("Lien supprimé");collab.sendLinkDelete(id);},[selectedLinkId,logAction,lobbyMode,collab.sendLinkDelete]);
 
   /**
    * Insertion en masse - exposée aux plugins par `ctx.bulkAdd` (SDK 2.2).
@@ -600,13 +612,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
 
   // Sticker CRUD
-  const addSticker=useCallback((emoji: any,label: string,cx: any,cy: any)=>{if(isViewerRef.current)return;const s={id:genId(),emoji,label,x:cx??(400-pan.x/zoom+Math.random()*100),y:cy??(300-pan.y/zoom+Math.random()*100),author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setStickers((p: any)=>[...p,s]);logAction("Sticker \""+label+"\" ajouté");collab.sendStickerAdd(s);},[pan,zoom,logAction,lobbyMode,collab.sendStickerAdd]);
-  const deleteSticker=useCallback((id: any)=>{if(isViewerRef.current)return;setStickers((p: any[])=>p.filter((s)=>s.id!==id));setSelectedStickerId(null);collab.sendStickerDelete(id);},[lobbyMode,collab.sendStickerDelete]);
+  const addSticker=useCallback((emoji: string,label: string,cx: number,cy: number)=>{if(isViewerRef.current)return;const s={id:genId(),emoji,label,x:cx??(400-pan.x/zoom+Math.random()*100),y:cy??(300-pan.y/zoom+Math.random()*100),author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setStickers(p=>[...p,s]);logAction("Sticker \""+label+"\" ajouté");collab.sendStickerAdd(s);},[pan,zoom,logAction,lobbyMode,collab.sendStickerAdd]);
+  const deleteSticker=useCallback((id: string)=>{if(isViewerRef.current)return;setStickers((p)=>p.filter((s)=>s.id!==id));setSelectedStickerId(null);collab.sendStickerDelete(id);},[lobbyMode,collab.sendStickerDelete]);
 
   // Post-it CRUD
-  const addPostit=useCallback((color: any,cx?: any,cy?: any)=>{if(isViewerRef.current)return;const p={id:genId(),text:"",color:color||"#fef08a",x:cx??(350-pan.x/zoom+Math.random()*100),y:cy??(250-pan.y/zoom+Math.random()*100),w:140,h:100,author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setPostits((prev: any)=>[...prev,p]);logAction("Post-it ajouté");collab.sendPostitAdd(p);},[pan,zoom,logAction,lobbyMode,collab.sendPostitAdd]);
-  const updatePostit=useCallback((id: any,u: any)=>{if(isViewerRef.current)return;setPostits((p: any[])=>p.map((n)=>n.id===id?{...n,...u}:n));collab.sendPostitUpdate(id,u);},[lobbyMode,collab.sendPostitUpdate]);
-  const deletePostit=useCallback((id: string)=>{if(isViewerRef.current)return;const pid="postit_"+id;const dead=links.filter((l)=>l.from===pid||l.to===pid);setPostits((p: any[])=>p.filter((n)=>n.id!==id));setLinks((p: any[])=>p.filter((l)=>l.from!==pid&&l.to!==pid));setSelectedPostitId(null);collab.batch(()=>{dead.forEach((l)=>collab.sendLinkDelete(l.id));collab.sendPostitDelete(id);});},[links,lobbyMode,collab.batch,collab.sendPostitDelete,collab.sendLinkDelete]);
+  const addPostit=useCallback((color: string,cx?: number,cy?: number)=>{if(isViewerRef.current)return;const p={id:genId(),text:"",color:color||"#fef08a",x:cx??(350-pan.x/zoom+Math.random()*100),y:cy??(250-pan.y/zoom+Math.random()*100),w:140,h:100,author:lobbyName||traduire('commun.vous'),createdAt:new Date().toISOString()};setPostits(prev=>[...prev,p]);logAction("Post-it ajouté");collab.sendPostitAdd(p);},[pan,zoom,logAction,lobbyMode,collab.sendPostitAdd]);
+  const updatePostit=useCallback((id: string,u: Partial<Postit>)=>{if(isViewerRef.current)return;setPostits((p)=>p.map((n)=>n.id===id?{...n,...u}:n));collab.sendPostitUpdate(id,u);},[lobbyMode,collab.sendPostitUpdate]);
+  const deletePostit=useCallback((id: string)=>{if(isViewerRef.current)return;const pid="postit_"+id;const dead=links.filter((l)=>l.from===pid||l.to===pid);setPostits((p)=>p.filter((n)=>n.id!==id));setLinks((p)=>p.filter((l)=>l.from!==pid&&l.to!==pid));setSelectedPostitId(null);collab.batch(()=>{dead.forEach((l)=>collab.sendLinkDelete(l.id));collab.sendPostitDelete(id);});},[links,lobbyMode,collab.batch,collab.sendPostitDelete,collab.sendLinkDelete]);
 
   // Sticker drag
   const handleStickerDown=useCallback((e: PointerLike,sid: string)=>{if(isViewerRef.current)return;e.stopPropagation();if(e.button!==0)return;const pos=screenToCanvas(e.clientX,e.clientY);const s=stickers.find((st)=>st.id===sid);if(!s)return;mouseDownInfo.current={eid:sid,sx:e.clientX,sy:e.clientY,ox:pos.x-s.x,oy:pos.y-s.y,moved:false,linking:false,kind:"sticker"};setSelectedStickerId(sid);setSelectedId(null);setSelectedLinkId(null);setSelectedPostitId(null);},[screenToCanvas,stickers]);
@@ -630,7 +642,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     // prendre trois entités éparpillées sans embarquer tout ce qui les sépare.
     if(e.shiftKey){
       mouseDownInfo.current=null;
-      setMultiSelection((prev: any[])=>prev.includes(eid)?prev.filter((x)=>x!==eid):[...prev,eid]);
+      setMultiSelection((prev)=>prev.includes(eid)?prev.filter((x)=>x!==eid):[...prev,eid]);
       setSelectedId(eid);setSelectedLinkId(null);setCtxMenu(null);
       return;
     }
@@ -660,7 +672,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   const handlePointerMove = useCallback((e: { clientX: number; clientY: number; })=>{if(selBoxStart.current){const pos=screenToCanvas(e.clientX,e.clientY);setSelectionBox({x1:selBoxStart.current.x,y1:selBoxStart.current.y,x2:pos.x,y2:pos.y});return;}if(isPanning){setPan({x:panStart.current.px+(e.clientX-panStart.current.x),y:panStart.current.py+(e.clientY-panStart.current.y)});
     // Track movement for stamp mode
     if(mouseDownInfo.current?.kind==="stamp"){const dx=e.clientX-mouseDownInfo.current.sx,dy=e.clientY-mouseDownInfo.current.sy;if(Math.sqrt(dx*dx+dy*dy)>MOVE_THRESHOLD)mouseDownInfo.current.moved=true;}
-    return;}const info=mouseDownInfo.current;if(!info)return;const dx=e.clientX-info.sx,dy=e.clientY-info.sy;if(Math.sqrt(dx*dx+dy*dy)>MOVE_THRESHOLD&&!info.moved){info.moved=true;if(!info.linking){clearTimeout(holdTimer.current);setDragging(info.eid);}}const pos2=screenToCanvas(e.clientX,e.clientY);if(isViewerRef.current)return;if(info.kind==="entity"){
+    return;}const info=mouseDownInfo.current;if(!info||info.kind==="stamp")return;const dx=e.clientX-info.sx,dy=e.clientY-info.sy;if(Math.sqrt(dx*dx+dy*dy)>MOVE_THRESHOLD&&!info.moved){info.moved=true;if(!info.linking){clearTimeout(holdTimer.current ?? undefined);setDragging(info.eid);}}const pos2=screenToCanvas(e.clientX,e.clientY);if(isViewerRef.current)return;if(info.kind==="entity"){
       if(info.linking){setLinkMousePos(pos2);}
       else if(info.moved){
         if(multiSelection.includes(info.eid)&&multiSelection.length>1){
@@ -677,26 +689,26 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
           })));
         }else{
           const nx=pos2.x-info.ox, ny=pos2.y-info.oy;
-          setEntities((p: any[])=>p.map((e)=>e.id===info.eid?{...e,x:nx,y:ny}:e));
+          setEntities((p)=>p.map((e)=>e.id===info.eid?{...e,x:nx,y:ny}:e));
           diffuserPositions(()=>collab.sendEntityUpdate(info.eid,{x:nx,y:ny}));
         }
       }
     }
     else if(info.kind==="sticker"&&info.moved){
       const nx=pos2.x-info.ox, ny=pos2.y-info.oy;
-      setStickers((p: any[])=>p.map((s)=>s.id===info.eid?{...s,x:nx,y:ny}:s));
+      setStickers((p)=>p.map((s)=>s.id===info.eid?{...s,x:nx,y:ny}:s));
       diffuserPositions(()=>collab.sendStickerUpdate(info.eid,{x:nx,y:ny}));
     }
     else if(info.kind==="postit"){
       if(info.linking){setLinkMousePos(pos2);}
       else if(info.moved){
         const nx=pos2.x-info.ox, ny=pos2.y-info.oy;
-        setPostits((p: any[])=>p.map((n)=>n.id===info.eid?{...n,x:nx,y:ny}:n));
+        setPostits((p)=>p.map((n)=>n.id===info.eid?{...n,x:nx,y:ny}:n));
         diffuserPositions(()=>collab.sendPostitUpdate(info.eid,{x:nx,y:ny}));
       }
     }},[isPanning,screenToCanvas,multiSelection,entities,diffuserPositions,collab.batch,collab.sendEntityUpdate,collab.sendStickerUpdate,collab.sendPostitUpdate]);
 
-  const handlePointerUp = useCallback((e: { clientX: number; clientY: number; })=>{clearTimeout(holdTimer.current);const wasDragging=dragging;setIsPanning(false);setDragging(null);setHoldActive(false);
+  const handlePointerUp = useCallback((e: { clientX: number; clientY: number; })=>{clearTimeout(holdTimer.current ?? undefined);const wasDragging=dragging;setIsPanning(false);setDragging(null);setHoldActive(false);
     // Clic net sur une entité (aucun mouvement, ni création de lien) : c'est là
     // qu'on ouvre le panneau. Le seuil MOVE_THRESHOLD absorbe le tremblement de
     // main qui, sinon, transformerait un clic en déplacement d'un pixel.
@@ -738,7 +750,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       resolveOverlaps(enGroupe ? multiSelection : wasDragging);
     }
     // Stamp mode: place sticker only if no drag movement
-    if(mouseDownInfo.current?.kind==="stamp"&&!mouseDownInfo.current.moved&&stampSticker){const pos=screenToCanvas(e.clientX,e.clientY);addSticker(stampSticker.emoji,stampSticker.label,pos.x-20,pos.y-20);mouseDownInfo.current=null;return;}
+    if(mouseDownInfo.current?.kind==="stamp"&&!mouseDownInfo.current.moved&&stampSticker){const pos=screenToCanvas(e.clientX,e.clientY);addSticker(stampSticker.emoji,tr("sticker."+stampSticker.id),pos.x-20,pos.y-20);mouseDownInfo.current=null;return;}
     if(selBoxStart.current){const pos=screenToCanvas(e.clientX,e.clientY);const bx1=Math.min(selBoxStart.current.x,pos.x),by1=Math.min(selBoxStart.current.y,pos.y),bx2=Math.max(selBoxStart.current.x,pos.x),by2=Math.max(selBoxStart.current.y,pos.y);const sel=entities.filter((ent)=>ent.x+ENT_W>=bx1&&ent.x<=bx2&&ent.y+ENT_H>=by1&&ent.y<=by2).map((e)=>e.id);setMultiSelection(sel);selBoxStart.current=null;setSelectionBox(null);mouseDownInfo.current=null;return;}if(linkingFrom){const pos=screenToCanvas(e.clientX,e.clientY);const fromId=linkingFrom;const targetEnt=entities.find((ent)=>pos.x>=ent.x&&pos.x<=ent.x+ENT_W&&pos.y>=ent.y&&pos.y<=ent.y+ENT_H);const targetPostit=postits.find((p)=>pos.x>=p.x&&pos.x<=p.x+p.w&&pos.y>=p.y&&pos.y<=p.y+p.h);let targetId=null;if(targetEnt)targetId=targetEnt.id;else if(targetPostit)targetId="postit_"+targetPostit.id;if(targetId&&targetId!==fromId)addLink(fromId,targetId);setLinkingFrom(null);setLinkMousePos(null);}mouseDownInfo.current=null;},[linkingFrom,screenToCanvas,entities,postits,stickers,multiSelection,addLink,stampSticker,addSticker,dragging,resolveOverlaps,collab.batch,collab.sendEntityUpdate,collab.sendStickerUpdate,collab.sendPostitUpdate]);
 
   const handleCanvasDown = useCallback((e: ReactMouseEvent<HTMLElement>)=>{const target=e.target as HTMLElement;if(target===canvasRef.current||target.tagName==="svg"||target.classList?.contains("canvas-bg")){if(e.button===0){if(e.shiftKey){const pos=screenToCanvas(e.clientX,e.clientY);selBoxStart.current=pos;setSelectionBox({x1:pos.x,y1:pos.y,x2:pos.x,y2:pos.y});return;}if(stampSticker){// Start tracking for stamp - we'll place on mouseUp only if no movement
@@ -802,19 +814,19 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   // === Register remote handlers via addListener (subscriber pattern, no overwrite) ===
   useEffect(()=>{
     const unsubs = [
-      collab.addListener('entity:add', (ent: { id: any; })=>setEntities((p: any[])=>{if(p.find((e)=>e.id===ent.id))return p;return[...p,ent];})),
-      collab.addListener('entity:update', (id: any,fullEnt: any)=>setEntities((p: any[])=>p.map((e)=>e.id===id?{...e,...fullEnt}:e))),
-      collab.addListener('entity:delete', (id: any)=>{setEntities((p: any[])=>p.filter((e)=>e.id!==id));setLinks((p: any[])=>p.filter((l)=>l.from!==id&&l.to!==id));}),
-      collab.addListener('link:add', (lk: { id: any; })=>setLinks((p: any[])=>{if(p.find((l)=>l.id===lk.id))return p;return[...p,lk];})),
-      collab.addListener('link:update', (id: any,fullLk: any)=>setLinks((p: any[])=>p.map((l)=>l.id===id?{...l,...fullLk}:l))),
-      collab.addListener('link:delete', (id: any)=>setLinks((p: any[])=>p.filter((l)=>l.id!==id))),
-      collab.addListener('sticker:add', (s: { id: any; })=>setStickers((p: any[])=>{if(p.find((x)=>x.id===s.id))return p;return[...p,s];})),
-      collab.addListener('sticker:update', (id: any,full: any)=>setStickers((p: any[])=>p.map((s)=>s.id===id?{...s,...full}:s))),
-      collab.addListener('sticker:delete', (id: any)=>setStickers((p: any[])=>p.filter((s)=>s.id!==id))),
-      collab.addListener('postit:add', (pt: { id: any; })=>setPostits((p: any[])=>{if(p.find((x)=>x.id===pt.id))return p;return[...p,pt];})),
-      collab.addListener('postit:update', (id: any,full: any)=>setPostits((p: any[])=>p.map((n)=>n.id===id?{...n,...full}:n))),
-      collab.addListener('postit:delete', (id: any)=>setPostits((p: any[])=>p.filter((n)=>n.id!==id))),
-      collab.addListener('timeline:add', (event: any)=>setTimeline((p: string | any[])=>[event,...p.slice(0,99)])),
+      collab.addListener('entity:add', (ent)=>setEntities((p)=>{if(p.find((e)=>e.id===ent.id))return p;return[...p,ent];})),
+      collab.addListener('entity:update', (id,fullEnt)=>setEntities((p)=>p.map((e)=>e.id===id?{...e,...fullEnt}:e))),
+      collab.addListener('entity:delete', (id)=>{setEntities((p)=>p.filter((e)=>e.id!==id));setLinks((p)=>p.filter((l)=>l.from!==id&&l.to!==id));}),
+      collab.addListener('link:add', (lk)=>setLinks((p)=>{if(p.find((l)=>l.id===lk.id))return p;return[...p,lk];})),
+      collab.addListener('link:update', (id,fullLk)=>setLinks((p)=>p.map((l)=>l.id===id?{...l,...fullLk}:l))),
+      collab.addListener('link:delete', (id)=>setLinks((p)=>p.filter((l)=>l.id!==id))),
+      collab.addListener('sticker:add', (s)=>setStickers((p)=>{if(p.find((x)=>x.id===s.id))return p;return[...p,s];})),
+      collab.addListener('sticker:update', (id,full)=>setStickers((p)=>p.map((s)=>s.id===id?{...s,...full}:s))),
+      collab.addListener('sticker:delete', (id)=>setStickers((p)=>p.filter((s)=>s.id!==id))),
+      collab.addListener('postit:add', (pt)=>setPostits((p)=>{if(p.find((x)=>x.id===pt.id))return p;return[...p,pt];})),
+      collab.addListener('postit:update', (id,full)=>setPostits((p)=>p.map((n)=>n.id===id?{...n,...full}:n))),
+      collab.addListener('postit:delete', (id)=>setPostits((p)=>p.filter((n)=>n.id!==id))),
+      collab.addListener('timeline:add', (event)=>setTimeline((p)=>[event,...p.slice(0,99)])),
     ];
     return ()=>unsubs.forEach(u=>u());
   },[collab.addListener]);// eslint-disable-line
@@ -848,7 +860,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     s.textContent="@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}";
     document.head.appendChild(s);
   },[]);
-  const saveTimerRef = useRef<any>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveHashRef = useRef("");
 
   // Hash qui DOIT inclure metadata (photo, files, tags…) et notes/description :
@@ -886,16 +898,16 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
       // le graphe lui-même. Ce n'est pas une erreur de sauvegarde.
       else if(r.status===409){setSaveStatus("idle");}
       else{setSaveStatus("error");}
-    }).catch(e=>{setSaveStatus("error");});
+    }).catch(()=>{setSaveStatus("error");});
   },[activeRoom,entities,links,stickers,postits,timeline,caseInfo,lobbyName,stateHash,serverUrl,collab.connected,canEdit,isViewer]);
 
   // Immediate save on every state change (debounced 1s)
   // CRITICAL: don't save until init from server is processed (otherwise empty state overwrites real data)
   useEffect(()=>{
     if(!activeRoom||!caseCreated||!initLoadedRef.current)return;
-    clearTimeout(saveTimerRef.current);
+    clearTimeout(saveTimerRef.current ?? undefined);
     saveTimerRef.current=setTimeout(doSave,500);
-    return()=>clearTimeout(saveTimerRef.current);
+    return()=>clearTimeout(saveTimerRef.current ?? undefined);
   },[stateHash,activeRoom,caseCreated,doSave]);
 
   // Save on page unload (F5, close tab)
@@ -930,13 +942,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   useEffect(()=>{
     if(collab.ownerDisconnected){
       setOwnerBannerVisible(true);
-      clearTimeout(ownerBannerTimer.current);
+      clearTimeout(ownerBannerTimer.current ?? undefined);
       ownerBannerTimer.current=setTimeout(()=>setOwnerBannerVisible(false),15000);
     } else {
       setOwnerBannerVisible(false);
-      clearTimeout(ownerBannerTimer.current);
+      clearTimeout(ownerBannerTimer.current ?? undefined);
     }
-    return()=>clearTimeout(ownerBannerTimer.current);
+    return()=>clearTimeout(ownerBannerTimer.current ?? undefined);
   },[collab.ownerDisconnected]);
 
   // === COLLAB: verrou d'édition ===
@@ -956,7 +968,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
   // === COLLAB: Broadcast cursor on move ===
   const collabCursorThrottle = useRef(0);
-  const broadcastCursor = useCallback((e: { clientX: any; clientY: any; })=>{
+  const broadcastCursor = useCallback((e: { clientX: number; clientY: number })=>{
     if(!collab.connected)return;
     const now=Date.now();if(now-collabCursorThrottle.current<50)return;collabCursorThrottle.current=now;
     const pos=screenToCanvas(e.clientX,e.clientY);
@@ -973,7 +985,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
   // === GEO EXTRACTION ===
   const geoPoints=useMemo(()=>{
-    const pts: any[]=[];
+    const pts: GeoPoint[]=[];
     const GPS_RE=/(-?\d{1,3}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})/g;
     entities.forEach((ent)=>{
       // 1. Any entity with lat/lng metadata (manual input)
@@ -1101,13 +1113,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
     // Un fichier importé peut contenir des positions superposées.
     resolveOverlaps(null,nE);
   }catch{}};r.readAsText(f);};
-  const linkCount = useMemo(()=>{const m: Record<string, any>={};links.forEach((l)=>{m[l.from]=(m[l.from]||0)+1;m[l.to]=(m[l.to]||0)+1;});return m;},[links]);
+  const linkCount = useMemo(()=>{const m: Record<string, number>={};links.forEach((l)=>{m[l.from]=(m[l.from]||0)+1;m[l.to]=(m[l.to]||0)+1;});return m;},[links]);
   const toggleCat=(cid: unknown)=>setOpenCats(p=>{const n=new Set(p);n.has(cid)?n.delete(cid):n.add(cid);return n;});
-  const toggleFav=(iid: unknown)=>setFavorites(p=>{const n=new Set(p);n.has(iid)?n.delete(iid):n.add(iid);return n;});
-  const favItems=useMemo(()=>[...favorites].map(id=>ALL_ITEMS[(id as any)]).filter(Boolean),[favorites]);
-  const recentItems=useMemo(()=>{const freq: Record<string, any>={};entities.forEach((e)=>{if(e.subtype)freq[e.subtype]=(freq[e.subtype]||0)+1;});return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,count])=>({...ALL_ITEMS[id],count})).filter(Boolean);},[entities]);
+  const toggleFav=(iid: string)=>setFavorites(p=>{const n=new Set(p);n.has(iid)?n.delete(iid):n.add(iid);return n;});
+  const favItems=useMemo(()=>[...favorites].map(id=>ALL_ITEMS[id]).filter(Boolean),[favorites]);
+  const recentItems=useMemo(()=>{const freq: Record<string, number>={};entities.forEach((e)=>{if(e.subtype)freq[e.subtype]=(freq[e.subtype]||0)+1;});return Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,count])=>({...ALL_ITEMS[id],count})).filter(Boolean);},[entities]);
   const entityHits=useMemo(()=>searchEntities(entities,searchQuery),[entities,searchQuery]);
-  const openEntityHit=useCallback((id: any)=>{const ent=entities.find((e)=>e.id===id);if(!ent)return;setSelectedId(id);setSelectedLinkId(null);setRightPanelOpen(true);const r=canvasRef.current?.getBoundingClientRect();if(r)setPan({x:r.width/2-(ent.x+80)*zoom,y:r.height/2-(ent.y+30)*zoom});},[entities,zoom]);
+  const openEntityHit=useCallback((id: string)=>{const ent=entities.find((e)=>e.id===id);if(!ent)return;setSelectedId(id);setSelectedLinkId(null);setRightPanelOpen(true);const r=canvasRef.current?.getBoundingClientRect();if(r)setPan({x:r.width/2-(ent.x+80)*zoom,y:r.height/2-(ent.y+30)*zoom});},[entities,zoom]);
   const filteredCats=useMemo(()=>{if(!searchQuery)return CATEGORIES;const q=searchQuery.toLowerCase();return CATEGORIES.map(c=>({...c,items:c.items.filter(it=>it.label.toLowerCase().includes(q)||it.desc?.toLowerCase().includes(q)||c.label.toLowerCase().includes(q))})).filter(c=>c.items.length>0);},[searchQuery]);
 
   // No text selection style
@@ -1158,7 +1170,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   if(collab.needsUnlock&&!collab.syncError){return(
     <UnlockPrompt error={unlockErr}
       onCancel={()=>{window.location.href="/dashboard";}}
-      onUnlock={async(password: any)=>{try{setUnlockErr("");await api(`/api/cases/${activeRoom||propCaseId}/unlock`,{method:"POST",body:JSON.stringify({password})});}catch(e){setUnlockErr(errMessage(e)||"Error");}}} />
+      onUnlock={async(password: string)=>{try{setUnlockErr("");await api(`/api/cases/${activeRoom||propCaseId}/unlock`,{method:"POST",body:JSON.stringify({password})});}catch(e){setUnlockErr(errMessage(e)||"Error");}}} />
   );}
   if(collab.syncError){return(
     <div style={{width:"100vw",height:"100vh",background:t.bg,display:"flex",alignItems:"center",justifyContent:"center",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",color:t.text}}>
@@ -1236,13 +1248,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
               {recentItems.length>0&&<><button onClick={()=>toggleCat("_recent")} style={{width:"100%",display:"flex",alignItems:"center",gap:8,padding:"8px 6px",background:"none",border:"none",cursor:"pointer",color:t.text,fontSize:13,fontWeight:600,borderRadius:6}}>{I.chev(openCats.has("_recent"))}<span>🕐</span><span>{tr('graphe.recents')}</span><span style={{marginLeft:"auto",fontSize:11,color:t.warning,background:t.warning+"18",padding:"1px 8px",borderRadius:10,fontWeight:700}}>{recentItems.length}</span></button>
               {openCats.has("_recent")&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{recentItems.map(it=><div key={it.id} draggable onDragStart={e=>e.dataTransfer.setData("subItemId",it.id)} onClick={()=>addEntity(it.id)} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 8px",borderRadius:6,cursor:"pointer",fontSize:12,color:t.text}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="transparent"}><div style={{width:8,height:8,borderRadius:4,background:it.color,flexShrink:0}}/><span style={{flex:1}}>{it.label}</span><span style={{fontSize:10,color:t.textMuted,background:t.surfaceAlt,padding:"1px 6px",borderRadius:8}}>×{it.count}</span></div>)}</div>}</>}
               {favItems.length>0&&<><button onClick={()=>toggleCat("_fav")} style={{width:"100%",display:"flex",alignItems:"center",gap:8,padding:"8px 6px",background:"none",border:"none",cursor:"pointer",color:t.text,fontSize:13,fontWeight:600,borderRadius:6}}>{I.chev(openCats.has("_fav"))}<span>⭐</span><span>{tr('graphe.favoris')}</span><span style={{marginLeft:"auto",fontSize:11,color:t.accent,background:t.accent+"18",padding:"1px 8px",borderRadius:10,fontWeight:700}}>{favItems.length}</span></button>
-              {openCats.has("_fav")&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{favItems.map(it=><SidebarItem key={it.id} item={it} t={t} fav={true} onAdd={()=>addEntity(it.id)} onToggleFav={()=>toggleFav(it.id)} onDragStart={(e: { dataTransfer: { setData: (arg0: string, arg1: any) => { dataTransfer: { setData: (arg0: string, arg1: any) => any; }; }; }; })=>e.dataTransfer.setData("subItemId",it.id)} lectureSeule={isViewer}/>)}</div>}</>}
+              {openCats.has("_fav")&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{favItems.map(it=><SidebarItem key={it.id} item={it} t={t} fav={true} onAdd={()=>addEntity(it.id)} onToggleFav={()=>toggleFav(it.id)} onDragStart={(e)=>e.dataTransfer.setData("subItemId",it.id)} lectureSeule={isViewer}/>)}</div>}</>}
             </div>}
             {filteredCats.map(cat=><div key={cat.id} style={{marginBottom:2}}>
               <button onClick={()=>toggleCat(cat.id)} style={{width:"100%",display:"flex",alignItems:"center",gap:8,padding:"8px 6px",background:"none",border:"none",cursor:"pointer",color:t.text,fontSize:13,fontWeight:600,borderRadius:6}} onMouseEnter={e=>e.currentTarget.style.background=t.catHover} onMouseLeave={e=>e.currentTarget.style.background="none"}>
                 {I.chev(openCats.has(cat.id))}<span>{cat.icon}</span><span style={{flex:1,textAlign:"left"}}>{cat.label}</span><span style={{fontSize:11,color:t.accent,background:t.accent+"18",padding:"1px 8px",borderRadius:10,fontWeight:700}}>{cat.items.length}</span>
               </button>
-              {openCats.has(cat.id)&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{cat.items.map(item=><SidebarItem key={item.id} item={item} t={t} fav={favorites.has(item.id)} onAdd={()=>addEntity(item.id)} lectureSeule={isViewer} onToggleFav={()=>toggleFav(item.id)} onDragStart={(e: { dataTransfer: { setData: (arg0: string, arg1: string) => { dataTransfer: { setData: (arg0: string, arg1: string) => any; }; }; }; })=>e.dataTransfer.setData("subItemId",item.id)}/>)}</div>}
+              {openCats.has(cat.id)&&<div style={{display:"flex",flexDirection:"column",gap:2,paddingLeft:4,marginTop:2}}>{cat.items.map(item=><SidebarItem key={item.id} item={item} t={t} fav={favorites.has(item.id)} onAdd={()=>addEntity(item.id)} lectureSeule={isViewer} onToggleFav={()=>toggleFav(item.id)} onDragStart={(e)=>e.dataTransfer.setData("subItemId",item.id)}/>)}</div>}
             </div>)}
           </div>
           </> : <>
@@ -1284,12 +1296,12 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                   <div style={{flex:1}}><div style={{fontSize:12,fontWeight:600,color:t.text}}>{lobbyName} <span style={{fontSize:10,color:t.textMuted}}>(vous)</span></div><div style={{fontSize:10,color:t.success,display:"flex",alignItems:"center",gap:4}}><div style={{width:5,height:5,borderRadius:3,background:t.success}}/>{tr('collab.enLigne')}</div></div>
                 </div>
                 {/* Others */}
-                {collabList.map(c=>{/* Le rôle vient du roster ; à défaut, celui porté par le membre. Retomber sur 'viewer' affichait « lecteur » pour un éditeur, et le bouton proposait alors de le « passer en éditeur » - ce qu'il était déjà. */const role=collab.collabRoles?.[c.userId]||c.collabRole||'editor';return<div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:6,marginTop:2}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                {collabList.map(c=>{if(!c.userId)return null;/* Le rôle vient du roster ; à défaut, celui porté par le membre. Retomber sur 'viewer' affichait « lecteur » pour un éditeur, et le bouton proposait alors de le « passer en éditeur » - ce qu'il était déjà. */const role=collab.collabRoles?.[c.userId]||'editor';return<div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:6,marginTop:2}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
                   <div style={{width:28,height:28,borderRadius:14,background:c.color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:"#fff",fontWeight:700}}>{c.name?.[0]?.toUpperCase()}</div>
                   <div style={{flex:1}}><div style={{fontSize:12,fontWeight:600,color:t.text}}>{c.name}</div><div style={{fontSize:10,color:role==='editor'?'#10b981':'#f59e0b',display:"flex",alignItems:"center",gap:4}}><div style={{width:5,height:5,borderRadius:3,background:role==='editor'?'#10b981':'#f59e0b'}}/>{role==='editor'?tr('collab.editeur'):tr('collab.lecteur')}</div></div>
-                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();collab.setUserRole(c.userId,role==='editor'?'viewer':'editor');}} style={{padding:"3px 6px",background:role==='editor'?'#f59e0b20':'#10b98120',border:`1px solid ${role==='editor'?'#f59e0b40':'#10b98140'}`,borderRadius:4,color:role==='editor'?'#f59e0b':'#10b981',cursor:"pointer",fontSize:12}} title={tr(role==='editor'?'collab.titre.passerLecteur':'collab.titre.passerEditeur')}>{tr(role==='editor'?'collab.lecteur':'collab.editeur')}</button>}
-                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();retirerMembre(c.userId,c.name);}} style={{padding:"3px 6px",background:t.danger+"20",border:`1px solid ${t.danger}40`,borderRadius:5,color:t.danger,fontSize:11,cursor:"pointer"}} title={tr('collab.titre.retirer')}>{tr('collab.retirer')}</button>}
-                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();if(confirm(tr('collab.confirm.expulser',{nom:c.name})))collab.kickUser(c.userId);}} style={{padding:"3px 6px",background:t.danger+"20",border:"1px solid #ef444440",borderRadius:4,color:t.danger,cursor:"pointer",fontSize:10}} title={tr('collab.titre.expulser')}>{tr('collab.expulser')}</button>}
+                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();if(c.userId)collab.setUserRole(c.userId,role==='editor'?'viewer':'editor');}} style={{padding:"3px 6px",background:role==='editor'?'#f59e0b20':'#10b98120',border:`1px solid ${role==='editor'?'#f59e0b40':'#10b98140'}`,borderRadius:4,color:role==='editor'?'#f59e0b':'#10b981',cursor:"pointer",fontSize:12}} title={tr(role==='editor'?'collab.titre.passerLecteur':'collab.titre.passerEditeur')}>{tr(role==='editor'?'collab.lecteur':'collab.editeur')}</button>}
+                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();retirerMembre(c.userId??"",c.name);}} style={{padding:"3px 6px",background:t.danger+"20",border:`1px solid ${t.danger}40`,borderRadius:5,color:t.danger,fontSize:11,cursor:"pointer"}} title={tr('collab.titre.retirer')}>{tr('collab.retirer')}</button>}
+                  {collab.isOwner&&c.userId&&<button onClick={e=>{e.stopPropagation();if(confirm(tr('collab.confirm.expulser',{nom:c.name})))collab.kickUser(c.userId??"");}} style={{padding:"3px 6px",background:t.danger+"20",border:"1px solid #ef444440",borderRadius:4,color:t.danger,cursor:"pointer",fontSize:10}} title={tr('collab.titre.expulser')}>{tr('collab.expulser')}</button>}
                 </div>})}
                 {collabList.length===0&&lobbyMode==="collab"&&<div style={{padding:"12px 10px",fontSize:11,color:t.textMuted,textAlign:"center"}}>{tr('collab.personneDautre')}<br/><span style={{fontSize:10}}>{tr('graphe.code')}<b>{lobbyRoom}</b></span></div>}
                 {lobbyMode==="solo"&&<div style={{padding:"12px 10px",fontSize:11,color:t.textMuted,textAlign:"center"}}>{tr('graphe.modeSolo')}</div>}
@@ -1307,7 +1319,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                         <div style={{fontSize:12,fontWeight:600,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.displayName||m.username}</div>
                         <div style={{fontSize:10,color:m.role==='ANALYST'?'#10b981':'#f59e0b'}}>{m.role==='ANALYST'?'éditeur':'lecteur'} · hors ligne</div>
                       </div>
-                      {collab.isOwner&&<button onClick={e=>{e.stopPropagation();retirerMembre(m.id,m.displayName||m.username);}} style={{padding:"3px 6px",background:t.danger+"20",border:`1px solid ${t.danger}40`,borderRadius:5,color:t.danger,fontSize:11,cursor:"pointer"}} title={tr('collab.titre.retirer')}>{tr('collab.retirer')}</button>}
+                      {collab.isOwner&&m.id&&<button onClick={e=>{e.stopPropagation();retirerMembre(m.id??"",m.displayName||m.username||"");}} style={{padding:"3px 6px",background:t.danger+"20",border:`1px solid ${t.danger}40`,borderRadius:5,color:t.danger,fontSize:11,cursor:"pointer"}} title={tr('collab.titre.retirer')}>{tr('collab.retirer')}</button>}
                     </div>)}
                   </>;})()}
                 <div style={{borderTop:`1px solid ${t.border}`,marginTop:4,paddingTop:6,display:"flex",flexDirection:"column",gap:6}}>
@@ -1324,7 +1336,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
             {/* Retirée en lecture seule, comme les plugins et l'export : un
                 lecteur consulte le graphe, il n'a pas à disposer de l'outillage
                 d'analyse ni à emporter le dossier. */}
-            {!isViewer && <button onClick={()=>setTimelineView((v: any)=>v?null:"full")} title={tr('graphe.outil.chronologie')} style={{...tb(t),background:showTimeline?t.accent:t.surface,color:showTimeline?"#fff":t.text,border:`1px solid ${showTimeline?t.accent:t.border}`,borderRadius:10,padding:"6px 12px",display:"flex",alignItems:"center",gap:6,boxShadow:`0 4px 12px ${t.shadow}`}}>{I.clock}<span style={{fontSize:12}}>{tr('collab.timeline')}</span></button>}
+            {!isViewer && <button onClick={()=>setTimelineView((v)=>v?null:"full")} title={tr('graphe.outil.chronologie')} style={{...tb(t),background:showTimeline?t.accent:t.surface,color:showTimeline?"#fff":t.text,border:`1px solid ${showTimeline?t.accent:t.border}`,borderRadius:10,padding:"6px 12px",display:"flex",alignItems:"center",gap:6,boxShadow:`0 4px 12px ${t.shadow}`}}>{I.clock}<span style={{fontSize:12}}>{tr('collab.timeline')}</span></button>}
 
             {/* ═══ Plugins ═══ */}
             {/* Un item par plugin activé : chacun avait son bouton dans la
@@ -1337,7 +1349,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                   icon: pl.hookConfig.icon||pl.manifest.icon,
                   label: libellePlugin(pl, 'toolbar-button'),
                   active: activePlugin===pl.id,
-                  onClick: ()=>setActivePlugin((prev: any)=>prev===pl.id?null:pl.id),
+                  onClick: ()=>setActivePlugin((prev)=>prev===pl.id?null:pl.id),
                 })),
                 { id:'store', icon:'⚙️', label:tr('menu.gererPlugins'), separatorBefore:true, onClick:()=>setShowPlugins(true) },
               ]}
@@ -1367,7 +1379,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                 { id:'anon', icon:'🔒', label:showLabels?tr('graphe.anonymiser'):tr('graphe.reafficher'), active:!showLabels, onClick:()=>setShowLabels(!showLabels) },
                 { id:'replay', section:tr('menu.section.lecture'), icon:'🎬', label:enRejeu?tr('graphe.quitterRejeu'):tr('graphe.rejouer'),
                   hint:tr('menu.hint.rejeu'),
-                  active:enRejeu, onClick:()=>setReplayAt((v: null)=>{
+                  active:enRejeu, onClick:()=>setReplayAt((v)=>{
                     if(v!==null)return null;
                     const {debut,etapes}=buildReplay(grapheComplet);
                     return etapes.length?debut:0;   // 0 : rejeu impossible, la barre l'explique
@@ -1438,7 +1450,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
         {stampSticker&&<div style={{position:"absolute",top:60,left:"50%",transform:"translateX(-50%)",background:t.accent,color:"#fff",padding:"8px 20px",borderRadius:20,fontSize:13,fontWeight:600,boxShadow:`0 4px 16px ${t.accent}60`,zIndex:15,display:"flex",alignItems:"center",gap:8}}>🖱️ {tr('graphe.modeTamponPlacer',{emoji:stampSticker.emoji,nom:tr('sticker.'+stampSticker.id)})}<button onClick={()=>setStampSticker(null)} style={{background:"rgba(255,255,255,0.2)",border:"none",color:"#fff",borderRadius:4,padding:"2px 8px",cursor:"pointer",fontSize:12}}>Echap</button></div>}
         {entities.length>0&&<div style={{position:"absolute",bottom:12,right:rightPanelOpen?336:16,fontSize:10,color:t.textMuted,zIndex:5,pointerEvents:"none",textAlign:"right"}}>{tr('graphe.aideCanvas')}</div>}
 
-        <div ref={canvasRef} onMouseDown={handleCanvasDown} onMouseMove={e=>{handlePointerMove(e);broadcastCursor(e);}} onMouseUp={handlePointerUp} onDrop={handleDrop} onDragOver={e=>e.preventDefault()} onContextMenu={e=>{if(e.target===canvasRef.current||(e.target as any).tagName==="svg"||(e.target as any).classList?.contains("canvas-bg")||(e.target as any).tagName==="rect"||(e.target as any).tagName==="line"){e.preventDefault();setCtxMenu({x:e.clientX,y:e.clientY,canvas:true,canvasPos:screenToCanvas(e.clientX,e.clientY)});}}} style={{width:"100%",height:"100%",background:t.canvasBg,cursor:stampSticker?"copy":isPanning?"grabbing":holdActive?"crosshair":"default"}}>
+        <div ref={canvasRef} onMouseDown={handleCanvasDown} onMouseMove={e=>{handlePointerMove(e);broadcastCursor(e);}} onMouseUp={handlePointerUp} onDrop={handleDrop} onDragOver={e=>e.preventDefault()} onContextMenu={e=>{if(e.target===canvasRef.current||(e.target as Element).tagName==="svg"||(e.target as Element).classList?.contains("canvas-bg")||(e.target as Element).tagName==="rect"||(e.target as Element).tagName==="line"){e.preventDefault();setCtxMenu({x:e.clientX,y:e.clientY,canvas:true,canvasPos:screenToCanvas(e.clientX,e.clientY)});}}} style={{width:"100%",height:"100%",background:t.canvasBg,cursor:stampSticker?"copy":isPanning?"grabbing":holdActive?"crosshair":"default"}}>
           <svg ref={svgRef} width="100%" height="100%" style={{position:"absolute",top:0,left:0}}>
             <defs><pattern id="grid" width={20*zoom} height={20*zoom} patternUnits="userSpaceOnUse" patternTransform={`translate(${pan.x%(20*zoom)},${pan.y%(20*zoom)})`}><circle cx={1} cy={1} r={0.6} fill={t.canvasGrid}/></pattern>{/* Un jeu de marqueurs par couleur de lien : un <marker> n'hérite PAS du
                  stroke du chemin qui le référence, toutes les flèches restaient
@@ -1469,7 +1481,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
               {selectionBox&&<rect x={Math.min(selectionBox.x1,selectionBox.x2)} y={Math.min(selectionBox.y1,selectionBox.y2)} width={Math.abs(selectionBox.x2-selectionBox.x1)} height={Math.abs(selectionBox.y2-selectionBox.y1)} fill={t.accent+"15"} stroke={t.accent} strokeWidth={1} strokeDasharray="6 3" rx={4}/>}
               {/* Lots des COLLABORATEURS : on voyait leurs entités surlignées
                   une à une, sans percevoir qu'elles formaient un ensemble. */}
-              {showCollaborators&&collabList.filter(c=>Array.isArray(c.selection)&&c.selection.length>1).map(c=>{
+              {showCollaborators&&collabList.filter((c): c is typeof c & { selection: string[] } =>Array.isArray(c.selection)&&c.selection.length>1).map(c=>{
                 const sel=entities.filter((e)=>c.selection.includes(e.id));
                 if(sel.length<2)return null;
                 const M=10;
@@ -1495,9 +1507,9 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                   <text x={x1+8} y={y1-6.5} fontSize={10.5} fontWeight={700} fill="#fff" fontFamily="inherit">{sel.length} entités · Échap</text>
                 </g>;
               })()}
-              {vue.entities.map((ent)=>{const info=ALL_ITEMS[ent.subtype]||{label:ent.label,desc:"",color:ent.color};const eColor=ent.color||info.color;const estActive=ent.id===selectedId;const estDansLot=multiSelection.includes(ent.id);const isSel=estActive||estDansLot;const lc=linkCount[ent.id]||0;const remoteUser=collabList.find(c=>Array.isArray(c.selection)?c.selection.includes(ent.id):c.selection===ent.id);const lockInfo: any=collab.isLockedByOther?.(ent.id);const st=STATUS_DOT[ent.metadata?.status ?? '']||STATUS_DOT.unverified;const hasPhoto=ent.metadata?.photo;const catIcon=CATEGORIES.find(c=>c.id===ent.type)?.icon||"";const desc=ent.description||info.desc||"";const timeStr=ent.createdAt?new Date(ent.createdAt).toLocaleTimeString(getLocale(),{hour:"2-digit",minute:"2-digit"}):"";return<g key={ent.id} onMouseDown={e=>handleEntityPointerDown(e,ent.id)} onDoubleClick={e=>{e.stopPropagation();if(isViewer||lockInfo)return;setEditingLabel(ent.id);}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();setCtxMenu({x:e.clientX,y:e.clientY,entityId:ent.id});}} style={{cursor:isViewer?"default":lockInfo?"not-allowed":dragging===ent.id?"grabbing":"grab"}}>
+              {vue.entities.map((ent)=>{const info=ALL_ITEMS[ent.subtype]||{label:ent.label,desc:"",color:ent.color};const eColor=ent.color||info.color;const estActive=ent.id===selectedId;const estDansLot=multiSelection.includes(ent.id);const isSel=estActive||estDansLot;const lc=linkCount[ent.id]||0;const remoteUser=collabList.find(c=>Array.isArray(c.selection)?c.selection.includes(ent.id):c.selection===ent.id);const lockInfo=collab.isLockedByOther?.(ent.id);const st=STATUS_DOT[ent.metadata?.status ?? '']||STATUS_DOT.unverified;const hasPhoto=ent.metadata?.photo;const catIcon=CATEGORIES.find(c=>c.id===ent.type)?.icon||"";const desc=ent.description||info.desc||"";const timeStr=ent.createdAt?new Date(ent.createdAt).toLocaleTimeString(getLocale(),{hour:"2-digit",minute:"2-digit"}):"";return<g key={ent.id} onMouseDown={e=>handleEntityPointerDown(e,ent.id)} onDoubleClick={e=>{e.stopPropagation();if(isViewer||lockInfo)return;setEditingLabel(ent.id);}} onContextMenu={e=>{e.preventDefault();e.stopPropagation();setCtxMenu({x:e.clientX,y:e.clientY,entityId:ent.id});}} style={{cursor:isViewer?"default":lockInfo?"not-allowed":dragging===ent.id?"grabbing":"grab"}}>
                 {/* Collab lock overlay */}
-                {lockInfo&&<><rect x={ent.x-3} y={ent.y-3} width={ENT_W+6} height={ENT_H+6} rx={14} fill="none" stroke={t.danger} strokeWidth={2} strokeDasharray="6 3" opacity={0.7}/><rect x={ent.x+ENT_W-40} y={ent.y-14} width={Math.max(40,(lockInfo.userName?.length||3)*6+20)} height={16} rx={4} fill={t.danger}/><text x={ent.x+ENT_W-35} y={ent.y-2} fontSize={8} fill="#fff" fontWeight={600} fontFamily="inherit">🔒 {lockInfo.userName}</text></>}
+                {lockInfo&&<><rect x={ent.x-3} y={ent.y-3} width={ENT_W+6} height={ENT_H+6} rx={14} fill="none" stroke={t.danger} strokeWidth={2} strokeDasharray="6 3" opacity={0.7}/><rect x={ent.x+ENT_W-40} y={ent.y-14} width={Math.max(40,(lockInfo.name?.length||3)*6+20)} height={16} rx={4} fill={t.danger}/><text x={ent.x+ENT_W-35} y={ent.y-2} fontSize={8} fill="#fff" fontWeight={600} fontFamily="inherit">🔒 {lockInfo.name}</text></>}
                 {/* Collab remote selection */}
                 {remoteUser&&!lockInfo&&<><rect x={ent.x-3} y={ent.y-3} width={ENT_W+6} height={ENT_H+6} rx={14} fill="none" stroke={remoteUser.color} strokeWidth={2} strokeDasharray="4 2" opacity={0.8}/><rect x={ent.x+ENT_W-10} y={ent.y-12} width={Math.max(30,remoteUser.name?.length*6)} height={14} rx={4} fill={remoteUser.color}/><text x={ent.x+ENT_W-7} y={ent.y-2} fontSize={8} fill="#fff" fontWeight={600} fontFamily="inherit">{remoteUser.name}</text></>}
                 {/* Selection glow */}
@@ -1514,7 +1526,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                 <rect x={ent.x} y={ent.y} width={5} height={ENT_H} fill={eColor} clipPath={`url(#ec-${ent.id})`}/>
                 {/* === LINE 1: Icon/Photo + Label + Status === */}
                 {hasPhoto?(<><clipPath id={`ph-${ent.id}`}><rect x={ent.x+14} y={ent.y+10} width={24} height={24} rx={7}/></clipPath><image href={ent.metadata.photo} x={ent.x+14} y={ent.y+10} width={24} height={24} clipPath={`url(#ph-${ent.id})`} preserveAspectRatio="xMidYMid slice"/><rect x={ent.x+14} y={ent.y+10} width={24} height={24} rx={7} fill="none" stroke={eColor+"40"} strokeWidth={1}/></>):(<><rect x={ent.x+14} y={ent.y+10} width={24} height={24} rx={7} fill={eColor+"18"} stroke={eColor+"30"} strokeWidth={0.8}/><text x={ent.x+26} y={ent.y+27} textAnchor="middle" fontSize={13} fontFamily="inherit">{catIcon}</text></>)}
-                {editingLabel===ent.id?(<foreignObject x={ent.x+46} y={ent.y+11} width={ENT_W-84} height={22}><input autoFocus defaultValue={ent.label} onBlur={e=>{renameEntity(ent.id,e.target.value);setEditingLabel(null);}} onKeyDown={e=>{if(e.key==="Enter"){renameEntity(ent.id,(e.target as any).value);setEditingLabel(null);}if(e.key==="Escape")setEditingLabel(null);}} style={{width:"100%",background:t.surfaceAlt,border:`1px solid ${t.accent}`,borderRadius:4,color:t.text,fontSize:12,padding:"2px 4px",outline:"none",fontFamily:"inherit",userSelect:"text"}}/></foreignObject>):(<text x={ent.x+46} y={ent.y+26} fontSize={12.5} fontWeight={700} fill={t.text} fontFamily="inherit">{showLabels?(ent.label.length>21?ent.label.slice(0,21)+"…":ent.label):"••••••"}</text>)}
+                {editingLabel===ent.id?(<foreignObject x={ent.x+46} y={ent.y+11} width={ENT_W-84} height={22}><input autoFocus defaultValue={ent.label} onBlur={e=>{renameEntity(ent.id,e.target.value);setEditingLabel(null);}} onKeyDown={e=>{if(e.key==="Enter"){renameEntity(ent.id,(e.target as HTMLInputElement).value);setEditingLabel(null);}if(e.key==="Escape")setEditingLabel(null);}} style={{width:"100%",background:t.surfaceAlt,border:`1px solid ${t.accent}`,borderRadius:4,color:t.text,fontSize:12,padding:"2px 4px",outline:"none",fontFamily:"inherit",userSelect:"text"}}/></foreignObject>):(<text x={ent.x+46} y={ent.y+26} fontSize={12.5} fontWeight={700} fill={t.text} fontFamily="inherit">{showLabels?(ent.label.length>21?ent.label.slice(0,21)+"…":ent.label):"••••••"}</text>)}
                 {/* Status dot */}
                 <circle cx={ent.x+ENT_W-16} cy={ent.y+22} r={5} fill={t[st.tone]+"25"} stroke={t[st.tone]+"50"} strokeWidth={0.8}/>
                 <text x={ent.x+ENT_W-16} y={ent.y+25} textAnchor="middle" fontSize={7} fill={t[st.tone]} fontWeight={800} fontFamily="inherit">{st.icon}</text>
@@ -1527,7 +1539,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                     le nombre de liens était déjà calculé et jamais affiché. */}
                 <line x1={ent.x+12} y1={ent.y+60} x2={ent.x+ENT_W-10} y2={ent.y+60} stroke={t.itemBorder} strokeWidth={0.8}/>
                 {(()=>{
-                  const pastilles: any[]=[];
+                  const pastilles: { k: string; ic: string; v: number | string; c: string }[]=[];
                   if(lc>0) pastilles.push({k:"lien",ic:"🔗",v:lc,c:t.accent});
                   if(ent.metadata?.photo) pastilles.push({k:"photo",ic:"🖼️",v:"",c:t.textSecondary});
                   const nbCom=ent.comments?.length||0;
@@ -1576,7 +1588,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                 <text x={s.x+20} y={s.y+28} fontSize={32} textAnchor="middle" dominantBaseline="middle" style={{filter:"drop-shadow(0 2px 4px rgba(0,0,0,0.3))"}}>{s.emoji}</text>
               </g>;})}
 
-              {showCollaborators&&collabList.filter(c=>c.cursor).map(c=><g key={c.id}><polygon points="0,0 0,18 5,14 10,20 13,18 8,12 14,10" fill={c.color} stroke="#fff" strokeWidth={0.5} transform={`translate(${c.cursor.x},${c.cursor.y})`}/><rect x={c.cursor.x+16} y={c.cursor.y+12} width={Math.max(50,c.name?.length*7||50)} height={16} rx={4} fill={c.color}/><text x={c.cursor.x+22} y={c.cursor.y+23} fontSize={9} fill="#fff" fontWeight={600} fontFamily="inherit">{c.name}</text></g>)}
+              {showCollaborators&&collabList.filter((c): c is typeof c & { cursor: Point } =>!!c.cursor).map(c=><g key={c.id}><polygon points="0,0 0,18 5,14 10,20 13,18 8,12 14,10" fill={c.color} stroke="#fff" strokeWidth={0.5} transform={`translate(${c.cursor.x},${c.cursor.y})`}/><rect x={c.cursor.x+16} y={c.cursor.y+12} width={Math.max(50,c.name?.length*7||50)} height={16} rx={4} fill={c.color}/><text x={c.cursor.x+22} y={c.cursor.y+23} fontSize={9} fill="#fff" fontWeight={600} fontFamily="inherit">{c.name}</text></g>)}
             </g>
           </svg>
           {entities.length===0&&stickers.length===0&&postits.length===0&&<div style={{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",textAlign:"center",color:t.textMuted,pointerEvents:"none"}}><div style={{fontSize:48,marginBottom:12,opacity:0.4}}>🔍</div><div style={{fontSize:16,fontWeight:600}}>{tr('graphe.canvasVide')}</div><div style={{fontSize:13,marginTop:4}}>{tr('graphe.canvasVideAide')}</div></div>}
@@ -1615,7 +1627,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
             <div ref={chatEndRef}/>
           </div>
           <div style={{padding:"8px 12px",borderTop:`1px solid ${t.border}`,display:"flex",gap:8}}>
-            <input ref={chatInputRef} placeholder={tr('collab.message')} style={{flex:1,padding:"8px 12px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:8,color:t.text,fontSize:12,outline:"none",fontFamily:"inherit"}} onKeyDown={e=>{if(e.key==="Enter"&&(e.target as any).value.trim()){collab.sendChat((e.target as any).value);(e.target as any).value="";setTimeout(()=>chatEndRef.current?.scrollIntoView({behavior:"smooth"}),50);}}}/>
+            <input ref={chatInputRef} placeholder={tr('collab.message')} style={{flex:1,padding:"8px 12px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:8,color:t.text,fontSize:12,outline:"none",fontFamily:"inherit"}} onKeyDown={e=>{if(e.key==="Enter"&&(e.target as HTMLInputElement).value.trim()){collab.sendChat((e.target as HTMLInputElement).value);(e.target as HTMLInputElement).value="";setTimeout(()=>chatEndRef.current?.scrollIntoView({behavior:"smooth"}),50);}}}/>
             <button onClick={()=>{const inp=chatInputRef.current;if(inp?.value.trim()){collab.sendChat(inp.value);inp.value="";setTimeout(()=>chatEndRef.current?.scrollIntoView({behavior:"smooth"}),50);}}} style={{padding:"8px 14px",background:t.accent,border:"none",borderRadius:8,color:"#fff",cursor:"pointer",fontSize:12,fontWeight:600}}>→</button>
           </div>
         </div>}
@@ -1665,7 +1677,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
             entities={entities}
             onMinimize={()=>setTimelineView("mini")}
             onClose={()=>setTimelineView(null)}
-            onSelectEntity={(id: any)=>{setSelectedId(id);setSelectedLinkId(null);setRightPanelOpen(true);}}
+            onSelectEntity={(id: string)=>{setSelectedId(id);setSelectedLinkId(null);setRightPanelOpen(true);}}
           />
         )}
 
@@ -1683,18 +1695,18 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
           {/* Canvas right-click */}
           {ctxMenu.canvas&&<>
             {!isViewer&&<>{[
-            {l:`👤 ${tr('ctx.ajouterPersonne')}`,fn:()=>addEntity("person_male",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`🏢 ${tr('ctx.ajouterOrganisation')}`,fn:()=>addEntity("org_company",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`📧 ${tr('ctx.ajouterEmail')}`,fn:()=>addEntity("email_gmail",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`📱 ${tr('ctx.ajouterTelephone')}`,fn:()=>addEntity("phone_mobile",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`🔗 ${tr('ctx.ajouterDomaine')}`,fn:()=>addEntity("domain_site",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`💬 ${tr('ctx.ajouterReseau')}`,fn:()=>addEntity("other_social",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
-            {l:`📍 ${tr('ctx.ajouterLieu')}`,fn:()=>addEntity("loc_address",ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)},
+            {l:`👤 ${tr('ctx.ajouterPersonne')}`,fn:()=>addEntity("person_male",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`🏢 ${tr('ctx.ajouterOrganisation')}`,fn:()=>addEntity("org_company",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`📧 ${tr('ctx.ajouterEmail')}`,fn:()=>addEntity("email_gmail",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`📱 ${tr('ctx.ajouterTelephone')}`,fn:()=>addEntity("phone_mobile",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`🔗 ${tr('ctx.ajouterDomaine')}`,fn:()=>addEntity("domain_site",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`💬 ${tr('ctx.ajouterReseau')}`,fn:()=>addEntity("other_social",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
+            {l:`📍 ${tr('ctx.ajouterLieu')}`,fn:()=>addEntity("loc_address",(ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)},
           ].map(it=><CtxBtn key={it.l} t={t} {...it}/>)}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             {[
-              {l:`📝 ${tr('ctx.ajouterPostit')}`,fn:()=>addPostit("#fef08a",ctxMenu.canvasPos.x-70,ctxMenu.canvasPos.y-50)},
-              ...(copiedEntity?[{l:`📋 ${tr('ctx.coller',{label:copiedEntity.label})}`,fn:()=>pasteEntity(ctxMenu.canvasPos.x-80,ctxMenu.canvasPos.y-30)}]:[]),
+              {l:`📝 ${tr('ctx.ajouterPostit')}`,fn:()=>addPostit("#fef08a",(ctxMenu.canvasPos??ORIGIN).x-70,(ctxMenu.canvasPos??ORIGIN).y-50)},
+              ...(copiedEntity?[{l:`📋 ${tr('ctx.coller',{label:copiedEntity.label})}`,fn:()=>pasteEntity((ctxMenu.canvasPos??ORIGIN).x-80,(ctxMenu.canvasPos??ORIGIN).y-30)}]:[]),
             ].map(it=><CtxBtn key={it.l} t={t} {...it}/>)}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             </>}
@@ -1709,7 +1721,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
           {/* Sélection multiple : le clic droit ne proposait que les actions de
               l'entité SOUS le curseur, alors que c'est précisément le moment où
               l'on veut agir sur le lot. */}
-          {ctxMenu.entityId&&!isViewer&&multiSelection.length>1&&multiSelection.includes(ctxMenu.entityId)&&<>
+          {ctxMenu.entityId&&!isViewer&&multiSelection.length>1&&multiSelection.includes(ctxMenu.entityId!)&&<>
             <div style={{padding:"6px 12px",fontSize:10,color:t.textMuted,fontWeight:700,textTransform:"uppercase",letterSpacing:".05em"}}>{multiSelection.length} entités sélectionnées</div>
             {STATUS_ORDER.map(id=>{const lab=tr('statut.'+id);const d=STATUS_DOT[id];const dc=t[d.tone];return(
               <CtxBtn key={"grp-"+id} t={t} l={`${d.icon} Marquer « ${lab} »`} fn={()=>{
@@ -1722,13 +1734,13 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             <CtxBtn t={t} l={`↔️ ${tr('ctx.alignerH')}`} fn={()=>{
               const sel=entities.filter((e)=>multiSelection.includes(e.id)); if(sel.length<2)return;
-              const y=Math.round(sel.reduce((a: any,e: { y: any; })=>a+e.y,0)/sel.length);
+              const y=Math.round(sel.reduce((a: number,e)=>a+e.y,0)/sel.length);
               collab.batch(()=>sel.forEach((e)=>updateEntity(e.id,{y})));
               logAction("Alignement horizontal");
             }}/>
             <CtxBtn t={t} l={`↕️ ${tr('ctx.alignerV')}`} fn={()=>{
               const sel=entities.filter((e)=>multiSelection.includes(e.id)); if(sel.length<2)return;
-              const x=Math.round(sel.reduce((a: any,e: { x: any; })=>a+e.x,0)/sel.length);
+              const x=Math.round(sel.reduce((a: number,e)=>a+e.x,0)/sel.length);
               collab.batch(()=>sel.forEach((e)=>updateEntity(e.id,{x})));
               logAction("Alignement vertical");
             }}/>
@@ -1743,50 +1755,50 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
 
           {ctxMenu.entityId&&(multiSelection.length<=1||!multiSelection.includes(ctxMenu.entityId))&&<>
             {!isViewer&&<>{[
-            {l:`✏️ ${tr('ctx.renommer')}`,fn:()=>setEditingLabel(ctxMenu.entityId)},
-            {l:`🔗 ${tr('ctx.creerLien')}`,fn:()=>{setLinkingFrom(ctxMenu.entityId);setHoldActive(true);}},
-            {l:`📄 ${tr('ctx.dupliquer')}`,fn:()=>duplicateEntity(ctxMenu.entityId)},
+            {l:`✏️ ${tr('ctx.renommer')}`,fn:()=>setEditingLabel(ctxMenu.entityId!)},
+            {l:`🔗 ${tr('ctx.creerLien')}`,fn:()=>{setLinkingFrom(ctxMenu.entityId!);setHoldActive(true);}},
+            {l:`📄 ${tr('ctx.dupliquer')}`,fn:()=>duplicateEntity(ctxMenu.entityId!)},
           ].map(it=><CtxBtn key={it.l} t={t} {...it}/>)}
             {/* Statut : l'action la plus fréquente d'une enquête, qui exigeait
                 d'ouvrir le panneau et de dérouler jusqu'à Classification. */}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             <div style={{padding:"4px 12px",fontSize:10,color:t.textMuted,fontWeight:700,textTransform:"uppercase",letterSpacing:".05em"}}>{tr('graphe.statut')}</div>
-            {(()=>{const e=entities.find((x)=>x.id===ctxMenu.entityId);const cur=e?.metadata?.status||"unverified";
+            {(()=>{const e=entities.find((x)=>x.id===ctxMenu.entityId!);const cur=e?.metadata?.status||"unverified";
               return STATUS_ORDER.map(id=>{const lab=tr('statut.'+id);const d=STATUS_DOT[id];const dc=t[d.tone];const actif=cur===id;return(
-                <button key={"st-"+id} onClick={()=>{updateEntity(ctxMenu.entityId,{metadata:{...(e?.metadata||{}),status:id}});setCtxMenu(null);}}
+                <button key={"st-"+id} onClick={()=>{updateEntity(ctxMenu.entityId!,{metadata:{...(e?.metadata||{}),status:id}});setCtxMenu(null);}}
                   style={{width:"100%",padding:"6px 12px",background:actif?dc+"18":"none",border:"none",color:actif?dc:t.text,fontSize:12,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:8,fontFamily:"inherit",fontWeight:actif?700:400}}>
                   <span style={{color:dc,fontWeight:800}}>{d.icon}</span><span style={{flex:1}}>{lab}</span>{actif&&<span style={{fontSize:10}}>●</span>}
                 </button>);});})()}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             </>}
             {/* Copier reste accessible en lecture seule : rien n'est écrit. */}
-            <CtxBtn t={t} l={`📋 ${tr('ctx.copier')}`} fn={()=>copyEntity(ctxMenu.entityId)}/>
-            <CtxBtn t={t} l={`✏️ ${tr('ctx.proprietes')}`} fn={()=>{setSelectedId(ctxMenu.entityId);setSelectedLinkId(null);setRightPanelOpen(true);}}/>
+            <CtxBtn t={t} l={`📋 ${tr('ctx.copier')}`} fn={()=>copyEntity(ctxMenu.entityId!)}/>
+            <CtxBtn t={t} l={`✏️ ${tr('ctx.proprietes')}`} fn={()=>{setSelectedId(ctxMenu.entityId!);setSelectedLinkId(null);setRightPanelOpen(true);}}/>
             {!isViewer&&<>
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
-            <CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimer')}`} fn={()=>deleteEntity(ctxMenu.entityId)} d/>
+            <CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimer')}`} fn={()=>deleteEntity(ctxMenu.entityId!)} d/>
             </>}
           </>}
           {/* Link right-click */}
           {ctxMenu.linkId&&(()=>{const lk=links.find((l)=>l.id===ctxMenu.linkId);if(!lk)return null;return<>
             {!isViewer&&<>
             <div style={{padding:"6px 12px",fontSize:10,color:t.textMuted,fontWeight:600}}>{tr('graphe.typeRelation')}</div>
-            {LINK_TYPES.map(lt=><button key={lt.id} onClick={()=>{updateLink(ctxMenu.linkId,{type:lt.id,color:lt.color});setCtxMenu(null);}} style={{width:"100%",padding:"6px 12px",background:lk.type===lt.id?t.accent+"15":"none",border:"none",color:lk.type===lt.id?t.accent:t.text,fontSize:11,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background=lk.type===lt.id?t.accent+"15":"none"}><div style={{width:8,height:8,borderRadius:4,background:lt.color}}/>{lt.label}</button>)}
+            {LINK_TYPES.map(lt=><button key={lt.id} onClick={()=>{updateLink(ctxMenu.linkId!,{type:lt.id,color:lt.color});setCtxMenu(null);}} style={{width:"100%",padding:"6px 12px",background:lk.type===lt.id?t.accent+"15":"none",border:"none",color:lk.type===lt.id?t.accent:t.text,fontSize:11,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background=lk.type===lt.id?t.accent+"15":"none"}><div style={{width:8,height:8,borderRadius:4,background:lt.color}}/>{lt.label}</button>)}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             <div style={{padding:"6px 12px",fontSize:10,color:t.textMuted,fontWeight:600}}>{tr('graphe.fiabilite')}</div>
-            {LINK_STRENGTHS.map(s=>{const sc=t[s.tone];return <button key={s.id} onClick={()=>{updateLink(ctxMenu.linkId,{strength:s.id});setCtxMenu(null);}} style={{width:"100%",padding:"6px 12px",background:lk.strength===s.id?sc+"15":"none",border:"none",color:lk.strength===s.id?sc:t.text,fontSize:11,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background=lk.strength===s.id?sc+"15":"none"}><div style={{width:14,height:14,borderRadius:7,background:sc,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:"#fff",fontWeight:700}}>{s.badge}</div>{tr('confiance.'+s.id)}</button>;})}
+            {LINK_STRENGTHS.map(s=>{const sc=t[s.tone];return <button key={s.id} onClick={()=>{updateLink(ctxMenu.linkId!,{strength:s.id});setCtxMenu(null);}} style={{width:"100%",padding:"6px 12px",background:lk.strength===s.id?sc+"15":"none",border:"none",color:lk.strength===s.id?sc:t.text,fontSize:11,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background=lk.strength===s.id?sc+"15":"none"}><div style={{width:14,height:14,borderRadius:7,background:sc,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,color:"#fff",fontWeight:700}}>{s.badge}</div>{tr('confiance.'+s.id)}</button>;})}
             <div style={{height:1,background:t.border,margin:"4px 0"}}/>
             </>}
-            <CtxBtn t={t} l={`✏️ ${tr('ctx.proprietes')}`} fn={()=>{setSelectedLinkId(ctxMenu.linkId);setSelectedId(null);setRightPanelOpen(true);}}/>
+            <CtxBtn t={t} l={`✏️ ${tr('ctx.proprietes')}`} fn={()=>{setSelectedLinkId(ctxMenu.linkId!);setSelectedId(null);setRightPanelOpen(true);}}/>
             {!isViewer&&<>
-            <CtxBtn t={t} l={lk.bidirectional?"↔️ Rendre unidirectionnel":"↔️ Rendre bidirectionnel"} fn={()=>updateLink(ctxMenu.linkId,{bidirectional:!lk.bidirectional})}/>
-            <CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimer')}`} fn={()=>deleteLink(ctxMenu.linkId)} d/>
+            <CtxBtn t={t} l={lk.bidirectional?"↔️ Rendre unidirectionnel":"↔️ Rendre bidirectionnel"} fn={()=>updateLink(ctxMenu.linkId!,{bidirectional:!lk.bidirectional})}/>
+            <CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimer')}`} fn={()=>deleteLink(ctxMenu.linkId!)} d/>
             </>}
           </>;})()}
           {/* Sticker right-click */}
-          {ctxMenu.stickerId&&!isViewer&&<CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimerSticker')}`} fn={()=>deleteSticker(ctxMenu.stickerId)} d/>}
+          {ctxMenu.stickerId&&!isViewer&&<CtxBtn t={t} l={`🗑️ ${tr('ctx.supprimerSticker')}`} fn={()=>deleteSticker(ctxMenu.stickerId!)} d/>}
           {/* Post-it right-click */}
-          {ctxMenu.postitId&&!isViewer&&[{l:`✏️ ${tr('ctx.editer')}`,fn:()=>setEditingPostit(ctxMenu.postitId)},{l:`🔗 ${tr('ctx.creerLien')}`,fn:()=>{setLinkingFrom("postit_"+ctxMenu.postitId);setHoldActive(true);}},{l:`🗑️ ${tr('ctx.supprimer')}`,fn:()=>deletePostit(ctxMenu.postitId),d:true}].map(it=><CtxBtn key={it.l} t={t} {...it}/>)}
+          {ctxMenu.postitId&&!isViewer&&[{l:`✏️ ${tr('ctx.editer')}`,fn:()=>setEditingPostit(ctxMenu.postitId!)},{l:`🔗 ${tr('ctx.creerLien')}`,fn:()=>{setLinkingFrom("postit_"+ctxMenu.postitId!);setHoldActive(true);}},{l:`🗑️ ${tr('ctx.supprimer')}`,fn:()=>deletePostit(ctxMenu.postitId!),d:true}].map(it=><CtxBtn key={it.l} t={t} {...it}/>)}
         </div>;})()}
 
 
@@ -1814,7 +1826,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
                 addLink, updateLink, deleteLink, bulkAdd,
                 selectedId, setSelectedId,
                 theme: t, onClose: ()=>setActivePlugin(null),
-                settings: pl.settings, updateSettings: (k: any,v: any)=>pluginEngine.updateSetting(activePlugin,k,v),
+                settings: pl.settings, updateSettings: (k: string,v: unknown)=>pluginEngine.updateSetting(activePlugin,k,v),
                 // activeRoom d'abord : en entrant par le lobby, propCaseId est
                 // nul alors que l'enquête est bien ouverte - un plugin qui
                 // appelle l'API n'aurait eu aucun identifiant à lui donner.
@@ -1885,7 +1897,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
           <div style={{marginBottom:16}}>
             <label style={{fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",color:t.textMuted,display:"block",marginBottom:6}}>{tr('collab.lienCollaboration')}</label>
             <div style={{display:"flex",gap:8}}>
-              <input readOnly value={inviteError?"":(inviteLink||tr('graphe.genererLien'))} style={{flex:1,padding:"10px 14px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:8,color:inviteLink?t.text:t.textMuted,fontSize:13,outline:"none",fontFamily:"monospace",textOverflow:"ellipsis"}} onClick={e=>(e.target as any).select()} />
+              <input readOnly value={inviteError?"":(inviteLink||tr('graphe.genererLien'))} style={{flex:1,padding:"10px 14px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:8,color:inviteLink?t.text:t.textMuted,fontSize:13,outline:"none",fontFamily:"monospace",textOverflow:"ellipsis"}} onClick={e=>(e.target as HTMLInputElement).select()} />
               <button disabled={!inviteLink} onClick={()=>{navigator.clipboard.writeText(inviteLink);setInviteCopied(true);setTimeout(()=>setInviteCopied(false),2000);}} style={{padding:"10px 16px",background:inviteCopied?"#10b981":inviteLink?t.accent:t.border,border:"none",borderRadius:8,color:"#fff",cursor:inviteLink?"pointer":"not-allowed",fontSize:12,fontWeight:600,whiteSpace:"nowrap",transition:"background 0.2s"}}>{inviteCopied?"✓ Copié":"Copier"}</button>
             </div>
             {inviteError&&<div style={{marginTop:8,fontSize:11,color:t.danger}}>⚠ {inviteError}</div>}
@@ -1917,7 +1929,7 @@ export default function OSINTMapper({ caseId: propCaseId, userName: propUserName
   );
 }
 
-function CtxBtn({t,l,fn,d,onClose}: any){return<button onClick={()=>{fn();if(onClose)onClose();}} style={{width:"100%",padding:"7px 12px",background:"none",border:"none",color:d?t.danger:t.text,fontSize:12,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="none"}>{l}</button>;}
+function CtxBtn({t,l,fn,d,onClose}: {t: Palette; l: ReactNode; fn: ()=>void; d?: boolean; onClose?: ()=>void}){return<button onClick={()=>{fn();if(onClose)onClose();}} style={{width:"100%",padding:"7px 12px",background:"none",border:"none",color:d?t.danger:t.text,fontSize:12,cursor:"pointer",borderRadius:6,textAlign:"left",display:"flex",alignItems:"center",gap:6}} onMouseEnter={e=>e.currentTarget.style.background=t.surfaceAlt} onMouseLeave={e=>e.currentTarget.style.background="none"}>{l}</button>;}
 
 /**
  * `lectureSeule` grise l'élément et coupe le glisser-déposer.
@@ -1926,15 +1938,15 @@ function CtxBtn({t,l,fn,d,onClose}: any){return<button onClick={()=>{fn();if(onC
  * ne faisait rien - la garde s'appliquait bien, mais en silence. Un refus muet
  * se lit comme une panne.
  */
-function SidebarItem({item,t,fav,onAdd,onToggleFav,onDragStart,lectureSeule}: any){return(
+function SidebarItem({item,t,fav,onAdd,onToggleFav,onDragStart,lectureSeule}: {item: Pick<CatalogItem,"id"|"color"|"label"|"desc">; t: Palette; fav: boolean; onAdd: ()=>void; onToggleFav: ()=>void; onDragStart: (e: ReactDragEvent<HTMLDivElement>)=>void; lectureSeule?: boolean}){return(
   <div draggable={!lectureSeule} onDragStart={lectureSeule?undefined:onDragStart} title={lectureSeule?traduire('graphe.lectureSeuleGlisser'):item.desc||item.label} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:8,opacity:lectureSeule?0.45:1,cursor:lectureSeule?"not-allowed":"grab",border:`1px solid ${t.itemBorder}`,background:t.itemBg,transition:"all 0.15s"}} onMouseEnter={e=>{e.currentTarget.style.background=t.itemHover;e.currentTarget.style.borderColor=item.color+"50";}} onMouseLeave={e=>{e.currentTarget.style.background=t.itemBg;e.currentTarget.style.borderColor=t.itemBorder;}} onClick={onAdd}>
     <div style={{width:28,height:28,borderRadius:14,background:item.color+"20",border:`2px solid ${item.color}`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><div style={{width:8,height:8,borderRadius:4,background:item.color}}/></div>
     <div style={{flex:1,minWidth:0}}><div style={{fontSize:13,fontWeight:600,color:t.text}}>{item.label}</div>{item.desc&&<div style={{fontSize:10,color:t.textMuted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.desc}</div>}</div>
-    <button onClick={e=>{e.stopPropagation();onToggleFav();}} style={{background:"none",border:"none",cursor:"pointer",fontSize:14,color:fav?"#f59e0b":t.textMuted,opacity:fav?1:0.4,transition:"all 0.15s",padding:"2px"}} onMouseEnter={e=>(e.target as any).style.opacity="1"} onMouseLeave={e=>(e.target as any).style.opacity=fav?"1":"0.4"}>{fav?"★":"☆"}</button>
+    <button onClick={e=>{e.stopPropagation();onToggleFav();}} style={{background:"none",border:"none",cursor:"pointer",fontSize:14,color:fav?"#f59e0b":t.textMuted,opacity:fav?1:0.4,transition:"all 0.15s",padding:"2px"}} onMouseEnter={e=>(e.target as HTMLElement).style.opacity="1"} onMouseLeave={e=>(e.target as HTMLElement).style.opacity=fav?"1":"0.4"}>{fav?"★":"☆"}</button>
   </div>
 );}
 
-function Fl({label,t,children}: any){return<div><label style={{fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",color:t.textMuted,display:"block",marginBottom:5}}>{label}</label>{children}</div>;}
-const inp=(t: { surfaceAlt: any; border: any; text: any; })=>({width:"100%",padding:"10px 14px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:6,color:t.text,fontSize:14,outline:"none",boxSizing:"border-box"});
-const tb=(t: { text: any; })=>({background:"none",border:"none",color:t.text,cursor:"pointer",padding:"6px 8px",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center"});
-const sBtn=(t: { surfaceAlt: any; border: any; textSecondary: any; })=>({background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:6,color:t.textSecondary,cursor:"pointer",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,flexShrink:0});
+function Fl({label,t,children}: {label: ReactNode; t: Pick<Palette,'textMuted'>; children?: ReactNode}){return<div><label style={{fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em",color:t.textMuted,display:"block",marginBottom:5}}>{label}</label>{children}</div>;}
+const inp=(t: Pick<Palette,'surfaceAlt'|'border'|'text'>)=>({width:"100%",padding:"10px 14px",background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:6,color:t.text,fontSize:14,outline:"none",boxSizing:"border-box"});
+const tb=(t: Pick<Palette,'text'>)=>({background:"none",border:"none",color:t.text,cursor:"pointer",padding:"6px 8px",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center"});
+const sBtn=(t: Pick<Palette,'surfaceAlt'|'border'|'textSecondary'>)=>({background:t.surfaceAlt,border:`1px solid ${t.border}`,borderRadius:6,color:t.textSecondary,cursor:"pointer",width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,flexShrink:0});

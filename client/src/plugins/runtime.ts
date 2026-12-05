@@ -20,21 +20,37 @@
  * hooks échouent.
  */
 import React from 'react';
+import type { PluginEngine } from './core/engine.ts';
+import type { PluginManifest, PluginPanel } from './core/types.ts';
 import { traduire } from '../i18n';import { errMessage } from '../lib/errors.ts';
 
 // L'authentification passe par le cookie de session : aucun jeton n'est lisible
 // en JS (cf. lib/api.js). Chaque fetch porte `credentials: 'include'`.
 
 // Exposé pour que les bundles externes réutilisent l'instance de l'hôte.
-if (typeof window !== 'undefined') (window as any).__OM_REACT__ = React;
+if (typeof window !== 'undefined') (window as unknown as { __OM_REACT__?: unknown }).__OM_REACT__ = React;
 
 // Chemin relatif : même origine que la page, comme `lib/api.js`. La règle
 // « port ∉ {80,443} ⇒ :4444 » traînait ici aussi ; en développement elle
 // sortait du proxy Vite, et ailleurs elle visait un port fermé.
 const BASE = '';
 
+/** Une ligne de `GET /api/plugins` : le manifeste plus les métadonnées de l'installation. */
+export interface RuntimePluginRow extends PluginManifest {
+  enabled: boolean;
+  manifest?: Partial<PluginManifest>;
+}
+
+/** Ce que le bundle d'un plugin exporte. */
+interface BundleModule {
+  default?: PluginPanel;
+  Panel?: PluginPanel;
+  manifest?: PluginManifest;
+  docs?: string;
+}
+
 /** Récupère la liste des plugins runtime visibles par l'utilisateur. */
-export async function fetchRuntimePlugins() {
+export async function fetchRuntimePlugins(): Promise<RuntimePluginRow[]> {
   const r = await fetch(`${BASE}/api/plugins`, { credentials: 'include' });
   if (!r.ok) return [];
   return r.json();
@@ -44,12 +60,12 @@ export async function fetchRuntimePlugins() {
  * Charge le bundle d'un plugin et retourne son composant Panel.
  * @returns {Promise<{Panel: Function, manifest: Object}|null>}
  */
-export async function loadRuntimePlugin(id: string | number | boolean, bundleHash: any) {
+export async function loadRuntimePlugin(id: string, bundleHash?: string | null) {
   try {
     // Le hash sert de cache-buster : une réinstallation change l'URL, donc le
     // navigateur ne resservira pas l'ancien module depuis son cache.
     const url = `${BASE}/api/plugins/${encodeURIComponent(id)}/bundle?v=${encodeURIComponent(bundleHash || '')}`;
-    const mod = await import(/* @vite-ignore */ url);
+    const mod: BundleModule = await import(/* @vite-ignore */ url);
     const Panel = mod.default || mod.Panel;
     if (typeof Panel !== 'function') {
       console.error(`[plugins] "${id}" : le bundle n'exporte pas de composant Panel`);
@@ -74,11 +90,11 @@ const authHeaders = () => ({ 'Content-Type': 'application/json' });
  * puisqu'il s'apprête précisément à l'installer - mais ce n'est pas une
  * inspection sûre d'un fichier inconnu.
  */
-export async function readPluginBundle(file: { text: () => any; }) {
+export async function readPluginBundle(file: { text: () => Promise<string> }) {
   const code = await file.text();
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   try {
-    const mod = await import(/* @vite-ignore */ url);
+    const mod: BundleModule = await import(/* @vite-ignore */ url);
     const manifest = mod.manifest;
     if (!manifest?.id) throw new Error(traduire('store.bundleSansManifeste'));
     if (typeof (mod.default || mod.Panel) !== 'function') throw new Error(traduire('store.bundleSansPanel'));
@@ -89,7 +105,7 @@ export async function readPluginBundle(file: { text: () => any; }) {
 }
 
 /** Installe un plugin (ADMIN). */
-export async function installPlugin({ manifest, code, docs }: any) {
+export async function installPlugin({ manifest, code, docs }: { manifest: PluginManifest; code: string; docs?: string | null }) {
   const r = await fetch(`${BASE}/api/plugins`, {
     method: 'POST', headers: authHeaders(), credentials: 'include',
     body: JSON.stringify({ manifest, code, docs }),
@@ -100,7 +116,7 @@ export async function installPlugin({ manifest, code, docs }: any) {
 }
 
 /** Désinstalle un plugin (ADMIN). */
-export async function uninstallPlugin(id: string | number | boolean) {
+export async function uninstallPlugin(id: string) {
   const r = await fetch(`${BASE}/api/plugins/${encodeURIComponent(id)}`, {
     method: 'DELETE', headers: authHeaders(), credentials: 'include',
   });
@@ -108,7 +124,7 @@ export async function uninstallPlugin(id: string | number | boolean) {
 }
 
 /** Enregistre l'activation d'un plugin runtime pour l'utilisateur courant. */
-export async function setPluginPreference(id: string | number | boolean, enabled: any) {
+export async function setPluginPreference(id: string, enabled: boolean) {
   const r = await fetch(`${BASE}/api/plugins/${encodeURIComponent(id)}/preference`, {
     method: 'PUT', headers: authHeaders(), credentials: 'include',
     body: JSON.stringify({ enabled }),
@@ -120,11 +136,11 @@ export async function setPluginPreference(id: string | number | boolean, enabled
  * Enregistre dans le moteur tous les plugins runtime activés par l'utilisateur.
  * @returns {Promise<{loaded: string[], failed: string[]}>}
  */
-export async function registerRuntimePlugins(engine: { register: any; getAll?: () => any[]; get?: (id: any) => any; getThemes?: () => Record<string, any>; getByHook?: (hookName: any) => any[]; applyCaseDefaults?: (ids?: never[]) => any[]; enable: any; disable?: (id: any) => void; toggle?: (id: any) => any; isEnabled?: (id: any) => boolean; getSettings?: (id: any) => any; updateSetting?: (id: any, key: any, value: any) => void; enableAll?: () => void; disableAll?: () => void; stats?: () => { total: number; enabled: number; }; }) {
-  const loaded: any[] = [];
-  const failed: any[] = [];
+export async function registerRuntimePlugins(engine: Pick<PluginEngine, 'register' | 'enable'>) {
+  const loaded: string[] = [];
+  const failed: string[] = [];
 
-  let list: any[] = [];
+  let list: RuntimePluginRow[] = [];
   try { list = await fetchRuntimePlugins(); } catch { return { loaded, failed }; }
 
   for (const p of list) {
@@ -142,7 +158,7 @@ export async function registerRuntimePlugins(engine: { register: any; getAll?: (
       author: p.author,
       category: p.category,
       icon: p.icon,
-      docs: p.docs || p.manifest?.docs || null,
+      docs: p.docs || p.manifest?.docs || undefined,
       source: 'runtime',
       bundleHash: p.bundleHash,
     };

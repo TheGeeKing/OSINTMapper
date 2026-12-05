@@ -1,3 +1,4 @@
+import type { Palette } from '../lib/theme.tsx';
 import React, { useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { ajouterTags, retirerTag, TAGS_MAX } from '../lib/tags';
 import { useT } from '../i18n';
@@ -12,7 +13,7 @@ import { useT } from '../i18n';
  * The border is carried by the container, not by the `<input>`: chips and
  * caret then share the same box, which grows over several lines.
  */
-interface Props { tags: string[]; onChange: (tags: string[]) => void; t: Record<string, string>; placeholder?: string }
+interface Props { tags: string[]; onChange: (tags: string[]) => void; t: Palette; placeholder?: string }
 
 export default function TagInput({ tags, onChange, t, placeholder }: Props) {
   const tr = useT();

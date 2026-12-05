@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, type ReactNode, type CSSProperties } from 'react';
+import type { Palette } from '../lib/theme.tsx';
 import { buildPluginContext } from '../plugins/core/context.ts';
 import { PluginErrorBoundary } from '../plugins/core/ErrorBoundary.tsx';
 import { getLocale, traduire, useT } from '../i18n';
@@ -8,7 +9,7 @@ import { getFields, getSection, writeFieldValue, followIdentifier, readFieldValu
 import EntityFieldInput from './EntityFieldInput.tsx';
 import { findRelated } from '../lib/entityIndex.ts';
 import { errMessage } from '../lib/errors.ts';
-import type { CATEGORIES as CATEGORIES_T, LINK_TYPES as LINK_TYPES_T, I as Icons_T, getStrengthFromConfidence as strength_T } from '../lib/constants.tsx';
+import type { CatalogItem, CATEGORIES as CATEGORIES_T, LINK_TYPES as LINK_TYPES_T, I as Icons_T, getStrengthFromConfidence as strength_T } from '../lib/constants.tsx';
 import type { createPluginEngine } from '../plugins/core/engine.ts';
 import type { useCollaboration } from '../legacy/useCollaboration.ts';
 import type { Entity, Link, Sticker, Postit } from '../lib/graphTypes.ts';
@@ -27,7 +28,7 @@ export interface EntityPanelProps {
   open: boolean;
   entity: Entity | null | undefined;
   link: Link | null | undefined;
-  t: Record<string, string>;
+  t: Palette;
   selectedId: string | null;
   selectedLinkId: string | null;
   onClose: () => void;
@@ -47,7 +48,7 @@ export interface EntityPanelProps {
   addEntity?: (subItemId: string, x?: number, y?: number) => Entity | undefined;
   addLink?: (from: string, to: string) => Link | undefined;
   CATEGORIES: typeof CATEGORIES_T;
-  ALL_ITEMS: Record<string, any>;
+  ALL_ITEMS: Record<string, CatalogItem>;
   LINK_TYPES: typeof LINK_TYPES_T;
   Icons: typeof Icons_T;
   isViewer: boolean;
@@ -131,7 +132,7 @@ const STATUSES = [
 const COLORS = ['#6366f1', '#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#f97316', '#eab308', '#64748b'];
 
 // ═══ HELPERS ═══
-function Fl({ label, t, children }: any) {
+function Fl({ label, t, children }: { label: ReactNode; t: Palette; children?: ReactNode }) {
   return <div><div style={{ fontSize: 11, fontWeight: 700, color: t.textMuted, marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.03em' }}>{label}</div>{children}</div>;
 }
 
@@ -145,7 +146,7 @@ function Fl({ label, t, children }: any) {
  * (Une version repliable a été essayée : elle obligeait à un clic pour saisir
  * une donnée, ce qui coûte plus cher que le défilement qu'elle économisait.)
  */
-function Section({ title, icon, t, children }: any) {
+function Section({ title, icon, t, children }: { title: ReactNode; icon?: ReactNode; t: Palette; children?: ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{
@@ -177,7 +178,7 @@ function Section({ title, icon, t, children }: any) {
  * `getStrengthFromConfidence`, sinon la poignée annonce une couleur que le
  * graphe ne trace pas.
  */
-function ConfidenceSlider({ t, color, value, disabled, onChange }: any) {
+function ConfidenceSlider({ t, color, value, disabled, onChange }: { t: Palette; color: string; value: number; disabled?: boolean; onChange: (v: number) => void }) {
   // Composant distinct : sa propre traduction, comme EntityView.
   const tr = useT();
   const css = `
@@ -221,7 +222,7 @@ function ConfidenceSlider({ t, color, value, disabled, onChange }: any) {
         type="range" min={0} max={100} step={1} className="om-conf"
         value={value} disabled={disabled}
         onChange={e => onChange(parseInt(e.target.value, 10))}
-        style={{ '--c': color } as any}
+        style={{ '--c': color } as CSSProperties}
       />
       {/* Repères des seuils : la couleur du lien bascule exactement là. */}
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: t.textMuted, marginTop: -2, letterSpacing: '.02em' }}>
@@ -231,8 +232,8 @@ function ConfidenceSlider({ t, color, value, disabled, onChange }: any) {
   );
 }
 
-function inp(t: Record<string, string>) { return { width: '100%', padding: '8px 10px', background: t.bg, color: t.text, border: `1px solid ${t.border}`, borderRadius: 6, fontSize: 12, outline: 'none' }; }
-function sBtn(t: Record<string, string>) { return { background: 'none', border: 'none', color: t.textMuted, cursor: 'pointer', padding: 4 }; }
+function inp(t: Palette) { return { width: '100%', padding: '8px 10px', background: t.bg, color: t.text, border: `1px solid ${t.border}`, borderRadius: 6, fontSize: 12, outline: 'none' }; }
+function sBtn(t: Palette) { return { background: 'none', border: 'none', color: t.textMuted, cursor: 'pointer', padding: 4 }; }
 
 function fmtDate(d?: string | number | Date | null): string {
   if (!d) return '';
@@ -241,7 +242,7 @@ function fmtDate(d?: string | number | Date | null): string {
 }
 
 /** Tag chip with remove button */
-function Tag({ label, color, onRemove, t }: any) {
+function Tag({ label, color, onRemove, t }: { label: ReactNode; color?: string; onRemove?: (() => void) | null; t: Palette }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', background: (color || t.accent) + '20', border: `1px solid ${(color || t.accent)}40`, borderRadius: 6, fontSize: 10, fontWeight: 600, color: color || t.accent }}>
       {label}
@@ -252,7 +253,7 @@ function Tag({ label, color, onRemove, t }: any) {
 
 // ═══ ENTITY PANEL ═══
 function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, links, entities, deleteLink,
-  caseId, userName, collab, stickers, postits, setSelectedId, addEntity, addLink, updateLink, setLinkingFrom, setHoldActive, selectedId, logAction, genId, CATEGORIES, ALL_ITEMS, LINK_TYPES, linkCount, Icons, isViewer, normalizeAddress, getStrengthFromConfidence, onAttachProof, pluginEngine }: EntityViewProps) {
+  caseId, userName, collab, stickers, postits, setSelectedId, addEntity, addLink, updateLink, setLinkingFrom, setHoldActive, selectedId, logAction, genId, CATEGORIES, ALL_ITEMS, LINK_TYPES, linkCount, Icons, isViewer, normalizeAddress, onAttachProof, pluginEngine }: EntityViewProps) {
   // `EntityView` est un composant À PART de `EntityPanel` : il lui faut sa
   // propre traduction, la déclarer dans l'autre ne la porte pas ici.
   const tr = useT();
@@ -323,7 +324,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
 
   // Toujours partir de l'entité courante (etat frais) pour ne pas écraser
   // d'autres champs metadata entre deux updates asynchrones.
-  const upMeta = (patch: Partial<EntityMeta>) => updateEntity(selectedId, (e: { metadata: any; }) => ({
+  const upMeta = (patch: Partial<EntityMeta>) => updateEntity(selectedId, (e) => ({
     metadata: { ...(e.metadata || {}), ...patch },
   }));
 
@@ -370,9 +371,9 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
   }, [selectedId, updateEntity]);
 
   /** Ajoute des pièces jointes (docs + images) — n'écrase jamais photo ni fichiers existants. */
-  const appendAttachedFiles = useCallback((entries: string | any[]) => {
+  const appendAttachedFiles = useCallback((entries: FileEntry[]) => {
     if (!entries?.length) return;
-    updateEntity(selectedId, (e: { metadata: {}; type: string; subtype: string; description: any; }) => {
+    updateEntity(selectedId, (e) => {
       const m: EntityMeta = e.metadata || {};
       let files = Array.isArray(m.files) ? [...m.files] : [];
       const urls = new Set(files.map((f) => f.url).filter(Boolean));
@@ -386,7 +387,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
         files.push(entry);
         urls.add(entry.url);
       }
-      const patch: any = { metadata: { ...m, files } };
+      const patch: Partial<Entity> = { metadata: { ...m, files } };
       if ((e.type === 'document' || e.subtype === 'doc_other' || e.subtype === 'document') && !e.description) {
         patch.description = entries[0].url;
       }
@@ -659,7 +660,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
               fi.accept = ACCEPT_IMAGES;
               fi.multiple = true;
               fi.onchange = async (e) => {
-                await uploadMany((e.target as any).files, { asImages: true, maxBytes: 10 * 1024 * 1024 });
+                await uploadMany((e.target as HTMLInputElement).files, { asImages: true, maxBytes: 10 * 1024 * 1024 });
               };
               fi.click();
             }} style={{ padding: '6px 12px', background: t.accent, color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600 }}>📷 {tr('panneau.importerImage')}</button>}
@@ -671,7 +672,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
                 return (
                   <div key={img.url} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: `2px solid ${isAvatar ? t.accent : t.border}`, background: t.surfaceAlt }}>
                     <a href={safeUrl(img.url)} target="_blank" rel="noopener noreferrer">
-                      <img src={img.url} alt={img.name} style={{ width: '100%', height: 88, objectFit: 'cover', display: 'block' }} onError={e => { (e.target as any).style.opacity = '0.3'; }} />
+                      <img src={img.url} alt={img.name} style={{ width: '100%', height: 88, objectFit: 'cover', display: 'block' }} onError={e => { (e.target as HTMLImageElement).style.opacity = '0.3'; }} />
                     </a>
                     {!isViewer && (
                       <div style={{ display: 'flex', gap: 2, padding: 4, background: t.surface }}>
@@ -703,7 +704,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
                   <div key={(f.url || '') + idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px', background: t.surfaceAlt, borderRadius: 8, fontSize: 11 }}>
                     {isImg && f.url ? (
                       <a href={safeUrl(f.url)} target="_blank" rel="noopener noreferrer" style={{ flexShrink: 0 }}>
-                        <img src={f.url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 6, border: `1px solid ${t.border}` }} onError={e => { (e.target as any).style.display = 'none'; }} />
+                        <img src={f.url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 6, border: `1px solid ${t.border}` }} onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                       </a>
                     ) : (
                       <div style={{ width: 48, height: 48, borderRadius: 6, background: t.surface, border: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0 }}>📄</div>
@@ -733,7 +734,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
               fi.accept = ACCEPT_FILES;
               fi.multiple = true;
               fi.onchange = async (e) => {
-                await uploadMany((e.target as any).files, { asImages: false, maxBytes: 25 * 1024 * 1024 });
+                await uploadMany((e.target as HTMLInputElement).files, { asImages: false, maxBytes: 25 * 1024 * 1024 });
               };
               fi.click();
             }} style={{ width: '100%', padding: '8px 12px', background: t.accent, color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>📎 {tr('panneau.importerFichier')}</button>}
@@ -823,7 +824,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
                 <div style={{ color: t.text }}>{c.text}</div>
               </div>
             ))}
-            {!isViewer && <input placeholder={tr('panneau.ph.ajouterCommentaire')} style={{ ...inp(t), fontSize: 11 }} onKeyDown={e => { if (e.key === 'Enter' && (e.target as any).value.trim()) { const nc = [...(entity.comments || []), { id: genId(), text: (e.target as any).value.trim(), date: new Date().toISOString(), author: userName || tr('commun.vous') }]; updateEntity(selectedId, { comments: nc }); (e.target as any).value = ''; logAction(tr('panneau.commentaireAjoute')); } }} />}
+            {!isViewer && <input placeholder={tr('panneau.ph.ajouterCommentaire')} style={{ ...inp(t), fontSize: 11 }} onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLInputElement).value.trim()) { const nc = [...(entity.comments || []), { id: genId(), text: (e.target as HTMLInputElement).value.trim(), date: new Date().toISOString(), author: userName || tr('commun.vous') }]; updateEntity(selectedId, { comments: nc }); (e.target as HTMLInputElement).value = ''; logAction(tr('panneau.commentaireAjoute')); } }} />}
           </div>
         </Fl>
       </>}
@@ -841,7 +842,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
             selectedId, setSelectedId,
             theme: t,
             settings: pt.settings,
-            updateSettings: (k: any, v: any) => pluginEngine?.updateSetting(pt.pluginId, k, v),
+            updateSettings: (k: string, v: unknown) => pluginEngine?.updateSetting(pt.pluginId, k, v),
             caseId, userName, collab,
             isViewer,
           })} />
@@ -885,7 +886,7 @@ function EntityView({ entity, t, updateEntity, deleteEntity, duplicateEntity, li
 }
 
 // ═══ MAIN EXPORT ═══
-export default function EntityPanel({ caseId, userName, collab, stickers, postits, setSelectedId, open, entity, link, t, selectedId, selectedLinkId, onClose, onCloseLink, updateEntity, deleteEntity, duplicateEntity, updateLink, deleteLink, links, entities, linkCount, setLinkingFrom, setHoldActive, logAction, genId, addEntity, addLink, CATEGORIES, ALL_ITEMS, LINK_TYPES, Icons, isViewer, normalizeAddress, getStrengthFromConfidence, pluginEngine }: EntityPanelProps) {
+export default function EntityPanel({ caseId, userName, collab, stickers, postits, setSelectedId, open, entity, link, t, selectedId, onCloseLink, updateEntity, deleteEntity, duplicateEntity, updateLink, deleteLink, links, entities, linkCount, setLinkingFrom, setHoldActive, logAction, genId, addEntity, addLink, CATEGORIES, ALL_ITEMS, LINK_TYPES, Icons, isViewer, normalizeAddress, getStrengthFromConfidence, pluginEngine }: EntityPanelProps) {
   const tr = useT();
 
   // Create a proof entity linked to the current entity
@@ -914,7 +915,7 @@ export default function EntityPanel({ caseId, userName, collab, stickers, postit
             <Fl label={tr('panneau.champ.direction')} t={t}><button disabled={isViewer} onClick={() => updateLink(link.id, { bidirectional: !link.bidirectional })} style={{ width: '100%', padding: '8px 12px', background: link.bidirectional ? t.accent + '20' : t.surfaceAlt, border: `1px solid ${link.bidirectional ? t.accent : t.border}`, borderRadius: 6, cursor: isViewer ? 'default' : 'pointer', fontSize: 12, fontWeight: 600, color: t.text, display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 16 }}>{link.bidirectional ? '↔️' : '→'}</span>{link.bidirectional ? tr('panneau.bidirectionnel') : 'Unidirectionnel'}</button></Fl>
             <Fl label={tr('panneau.confianceLabel', { n: link.confidence || 0, palier: tr('confiance.' + ls.id) })} t={t}>
               <ConfidenceSlider t={t} color={t[ls.tone]} value={link.confidence || 0} disabled={isViewer}
-                onChange={(v: any) => updateLink(link.id, { confidence: v, strength: getStrengthFromConfidence(v).id })} />
+                onChange={(v: number) => updateLink(link.id, { confidence: v, strength: getStrengthFromConfidence(v).id })} />
             </Fl>
             <Fl label={tr('panneau.champ.label')} t={t}><input value={link.label} readOnly={isViewer} onChange={e => updateLink(link.id, { label: e.target.value })} placeholder={tr('panneau.ph.labelOptionnel')} style={inp(t)} /></Fl>
             <Fl label={tr('panneau.champ.date')} t={t}><input type="date" value={link.date || ''} readOnly={isViewer} onChange={e => updateLink(link.id, { date: e.target.value })} style={inp(t)} /></Fl>

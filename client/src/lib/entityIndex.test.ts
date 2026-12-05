@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { identityTokens, buildIdentityIndex, findRelated, searchEntities, matchType, compact } from './entityIndex.ts';
 
 let n = 0;
-const ent = (subtype: string, label: string, props = {}, extra = {}) => ({
-  id: 'e' + ++n, subtype, label, description: '', notes: '', metadata: { props, ...((extra as any).metadata || {}) }, ...extra, ...((extra as any).metadata ? { metadata: { props, ...(extra as any).metadata } } : {}),
+const ent = (subtype: string, label: string, props: Record<string, unknown> = {}, extra: Record<string, unknown> & { metadata?: Record<string, unknown> } = {}) => ({
+  id: 'e' + ++n, subtype, label, description: '', notes: '', ...extra, metadata: { props, ...(extra.metadata || {}) },
 });
 
 describe('matchType', () => {

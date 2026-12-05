@@ -3,7 +3,7 @@
  * JSON export itself. Kept out of the monolith so both can be tested.
  */
 import { getFields, readFieldValue, filledCustomRows } from './entityFields.ts';
-import { redactCase } from './redaction.ts';
+import { redactCase, type RedactableEntity, type Labelled } from './redaction.ts';
 import type { Translator } from '../i18n';
 import type { EntityMeta } from './entityTypes.ts';
 
@@ -34,11 +34,23 @@ export function fieldRows(entity: { id?: string; label?: string; subtype?: strin
   return rows;
 }
 
+/** Inputs of `buildCaseJson`: every part is optional. */
+export interface BuildCaseJsonArgs {
+  caseInfo?: { title?: string; description?: string; [k: string]: unknown };
+  entities?: RedactableEntity[];
+  links?: Labelled[];
+  stickers?: { id: string }[];
+  postits?: { id: string }[];
+  redact?: boolean;
+  note?: string;
+  now?: Date;
+}
+
 /**
  * The case as a JSON-ready object. In `redact` mode sensitive fields (and the
  * exact sensitive values found in free text) are masked and the file says so.
  */
-export function buildCaseJson({ caseInfo = {}, entities = [], links = [], stickers = [], postits = [], redact = false, note = '', now = new Date() }: any = {}) {
+export function buildCaseJson({ caseInfo = {}, entities = [], links = [], stickers = [], postits = [], redact = false, note = '', now = new Date() }: BuildCaseJsonArgs = {}) {
   const base = { version: '5.0', exportMode: redact ? 'redacted' : 'full' };
   if (!redact) return { ...base, caseInfo, entities, links, stickers, postits, exportedAt: now.toISOString() };
   const r = redactCase({ entities, links, caseInfo });

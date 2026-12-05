@@ -67,13 +67,13 @@ describe('rules and identifier', () => {
 
 describe('checkEntityProps', () => {
   it('checks filled fields and skips nothing silently', () => {
-    const res: any = checkEntityProps('tech_mac', { value: '00:1A:2B:3C:4D:5E' }, { schema });
+    const res = checkEntityProps('tech_mac', { value: '00:1A:2B:3C:4D:5E' }, { schema });
     expect(res.value.state).toBe('valid');
     expect(res.vendor.state).toBe('empty');
     expect(needsReview(res)).toBe(false);
   });
   it('invalid values flag the entity for review', () => {
-    const res: any = checkEntityProps('tech_mac', { value: 'nope' }, { schema });
+    const res = checkEntityProps('tech_mac', { value: 'nope' }, { schema });
     expect(res.value).toMatchObject({ state: 'invalid', errorKey: 'val.mac.format' });
     expect(needsReview(res)).toBe(true);
   });
@@ -84,7 +84,7 @@ describe('checkEntityProps', () => {
     expect(checkEntityProps('fin_iban', { iban: 'gb82 west 1234 5698 7654 32' }, { schema }).iban.state).toBe('valid');
   });
   it('an accepted override downgrades invalid to warning and clears the review flag', () => {
-    const res: any = checkEntityProps('fin_iban', { iban: 'GB82WEST12345698765433' }, { schema, overrides: { iban: true } });
+    const res = checkEntityProps('fin_iban', { iban: 'GB82WEST12345698765433' }, { schema, overrides: { iban: true } });
     expect(res.iban).toMatchObject({ state: 'warning', overridden: true });
     expect(needsReview(res)).toBe(false);
   });
@@ -92,7 +92,7 @@ describe('checkEntityProps', () => {
     expect(checkEntityProps('tech_mac', { value: 'nope' }, { schema, mode: 'off' })).toEqual({});
   });
   it('cross-field rules are attached to the last field', () => {
-    const res: any = checkEntityProps('tech_hash', { algorithm: 'sha256', value: 'd41d8cd98f00b204e9800998ecf8427e' }, { schema });
+    const res = checkEntityProps('tech_hash', { algorithm: 'sha256', value: 'd41d8cd98f00b204e9800998ecf8427e' }, { schema });
     expect(res.value.errorKey).toBe('val.rule.hashLength');
   });
   it('showIf hides a field from checking', () => {
@@ -108,12 +108,12 @@ describe('lintSchema', () => {
     expect(lintSchema(FIELD_SCHEMA)).toEqual([]);
   });
   it('reports each kind of mistake', () => {
-    const bad: any = {
+    const bad = {
       categories: { techid: [f('a', { validate: 'nope' }), f('a'), f('b', { kind: 'weird' } as unknown as Partial<FieldDef>), f('c', { normalize: 'nope' }), f('d', { identifier: true }), f('e', { identifier: true }),
         f('g', { kind: 'select' }), f('h', { redact: 'all' }), { key: 'x' }] },
       subtypes: { ghost_type: [f('z')] },
     };
-    const text = lintSchema(bad).join('\n');
+    const text = lintSchema(bad as unknown as Parameters<typeof lintSchema>[0]).join('\n');
     for (const needle of ['unknown validator', 'duplicate key "a"', 'unknown kind "weird"', 'unknown normalizer', 'more than one identifier',
       'select without options', 'redact without sensitive', 'needs key, kind and labelKey', 'unknown subtype']) {
       expect(text).toContain(needle);
@@ -148,13 +148,13 @@ describe('field values (storage and normalization)', () => {
   });
   it('typing leaves the text untouched, commit normalizes and keeps the raw input', () => {
     const d = def({ normalize: ['stripSpaces', 'uppercaseNoSep'] });
-    const typing: any = writeFieldValue({}, d, 'ab 12');
-    expect(typing.props.k).toBe('ab 12');
+    const typing = writeFieldValue({}, d, 'ab 12');
+    expect(typing.props!.k).toBe('ab 12');
     expect(typing.props_raw).toBeUndefined();
-    const done: any = writeFieldValue(typing, d, 'ab 12', { commit: true });
-    expect(done.props.k).toBe('AB12');
+    const done = writeFieldValue(typing, d, 'ab 12', { commit: true });
+    expect(done.props!.k).toBe('AB12');
     expect(done.props_raw).toEqual({ k: 'ab 12' });
-    const again: any = writeFieldValue(done, d, 'AB12', { commit: true });
+    const again = writeFieldValue(done, d, 'AB12', { commit: true });
     expect(again.props_raw).toBeUndefined();
   });
   it('coordinates read and write lat and lng together', () => {
@@ -186,7 +186,7 @@ describe('shipped location schema', () => {
   it('checks coordinates and flags out-of-range values', () => {
     const ok = checkEntityProps('loc_gps', collectValues('loc_gps', { lat: '48.85', lng: '2.35' }));
     expect(needsReview(ok)).toBe(false);
-    const bad: any = checkEntityProps('loc_gps', collectValues('loc_gps', { lat: '95', lng: '2.35' }));
+    const bad = checkEntityProps('loc_gps', collectValues('loc_gps', { lat: '95', lng: '2.35' }));
     expect(bad.lat.state).toBe('invalid');
     expect(needsReview(bad)).toBe(true);
     expect(checkEntityProps('loc_gps', collectValues('loc_gps', {})).lat.state).toBe('empty');
@@ -229,7 +229,7 @@ describe('shipped definitions', () => {
     expect(keys('person_minor')).toContain('guardian');
   });
   it('a death before the birth is flagged on the death date', () => {
-    const res: any = check('person_deceased', { birth_date: '2001-05-01', death_date: '2000-01-01' });
+    const res = check('person_deceased', { birth_date: '2001-05-01', death_date: '2000-01-01' });
     expect(res.death_date.errorKey).toBe('val.rule.dateOrder');
     expect(needsReview(check('person_deceased', { birth_date: '1950-05-01', death_date: '2000-01-01' }))).toBe(false);
   });
@@ -284,7 +284,7 @@ describe('shipped definitions', () => {
 
 describe('definitions for the remaining categories', () => {
   const keys = (sub: string) => getFields(sub).map((x) => x.key);
-  const check = (sub: string, props: { [x: number]: any; created?: string; last_active?: string; not_before?: string; not_after?: string; plate?: string; registered_country?: string; issued_on?: string; expires_on?: string; start_at?: string; end_at?: string; ip?: string; period_from?: string; period_to?: string; }) => checkEntityProps(sub, collectValues(sub, { props }));
+  const check = (sub: string, props: Record<string, string>) => checkEntityProps(sub, collectValues(sub, { props }));
   const state = (sub: string, key: string, value: string) => check(sub, { [key]: value })[key]?.state;
 
   it('every category now has fields, only custom does not', () => {
@@ -434,7 +434,7 @@ describe('free rows', () => {
   });
   it('filled rows need a key or a value; writing an empty list removes the property', () => {
     const meta = writeCustomRows({ a: 1 }, [newCustomRow('x'), { id: 'y', key: 'k', value: '', sensitive: true }]);
-    expect(filledCustomRows(meta).map((r: any) => r.id)).toEqual(['y']);
+    expect(filledCustomRows(meta).map((r) => r.id)).toEqual(['y']);
     expect(writeCustomRows(meta, [])).toEqual({ a: 1 });
   });
 });

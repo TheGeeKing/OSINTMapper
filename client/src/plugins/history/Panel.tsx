@@ -56,7 +56,7 @@ export default function Panel(ctx: PluginContext) {
     if (!caseId) return;
     setError('');
     try {
-      setSnaps(await api.get(`/cases/${caseId}/snapshots`));
+      setSnaps(await api.get<Snapshot[]>(`/cases/${caseId}/snapshots`));
     } catch (e) {
       setError(errMessage(e) || tr('hist.indisponible'));
       setSnaps([]);

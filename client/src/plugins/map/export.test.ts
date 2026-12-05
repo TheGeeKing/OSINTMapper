@@ -12,21 +12,23 @@
 import { describe, it, expect } from 'vitest';
 import { exportKML, exportGeoJSON, exportGPX } from './export.ts';
 import fr from '../../i18n/fr.ts';
+import type { MapPoint, Segment } from './utils.ts';
 
+const point = (p: Pick<MapPoint, 'label' | 'lat' | 'lng' | 'color' | 'type'>): MapPoint => ({ id: '', date: null, timestamp: null, subtype: '', source: '', ...p });
 const points = [
-  { label: 'A', lat: 48.85, lng: 2.35, color: '#ff0000', type: 'person' },
-  { label: 'B', lat: 45.76, lng: 4.83, color: '#00ff00', type: 'person' },
+  point({ label: 'A', lat: 48.85, lng: 2.35, color: '#ff0000', type: 'person' }),
+  point({ label: 'B', lat: 45.76, lng: 4.83, color: '#00ff00', type: 'person' }),
 ];
-const segments = [{ from: points[0], to: points[1] }];
+const segments: Segment[] = [{ from: points[0], to: points[1], index: 0, color: '#ff0000' }];
 
 /** Capture le contenu passé au téléchargement, sans toucher au DOM. */
-function contenu(fn: { (): void; (): void; (): void; (): void; }) {
+function contenu(fn: () => void) {
   const vrai = globalThis.URL?.createObjectURL;
   let texte = '';
-  (globalThis as any).URL = globalThis.URL || {};
-  globalThis.URL.createObjectURL = (blob) => { texte = (blob as any)._texte || ''; return 'blob:x'; };
+  Object.assign(globalThis, { URL: globalThis.URL || {} });
+  globalThis.URL.createObjectURL = (blob) => { texte = (blob as unknown as { _texte?: string })._texte || ''; return 'blob:x'; };
   const VraiBlob = globalThis.Blob;
-  (globalThis as any).Blob = class { constructor(parts: any[]) { (this as any)._texte = parts.join(''); texte = (this as any)._texte; } };
+  globalThis.Blob = class { _texte: string; constructor(parts: unknown[]) { this._texte = parts.join(''); texte = this._texte; } } as unknown as typeof Blob;
   try { fn(); } catch { /* le téléchargement lui-même n'a pas d'importance ici */ }
   globalThis.Blob = VraiBlob;
   if (vrai) globalThis.URL.createObjectURL = vrai;

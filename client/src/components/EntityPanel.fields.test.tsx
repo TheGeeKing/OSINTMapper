@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import React, { act } from 'react';
+import React, { act, type ComponentType, type ReactNode } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { I18nProvider } from '../i18n/index.tsx';
 import EntityPanel from './EntityPanel.tsx';
+import type { Entity } from '../lib/graphTypes.ts';
 import { useConstantes } from '../lib/constantesTraduites.ts';
 import fr from '../i18n/fr.ts';
 
@@ -25,14 +26,16 @@ beforeEach(() => {
   conteneur = document.createElement('div'); document.body.appendChild(conteneur);
   racine = createRoot(conteneur);
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  (globalThis as any).fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch;
 });
 afterEach(() => { act(() => racine.unmount()); conteneur.remove(); localStorage.clear(); });
 
-function Panneau({ entity, ...props }: any) {
+/** Ces tests ne fournissent que les props que l'écran lit : le composant est vu sans contrat strict. */
+const PanneauBrut = EntityPanel as unknown as ComponentType<Record<string, unknown>>;
+function Panneau({ entity, ...props }: { entity: Entity } & Record<string, unknown>) {
   const cst = useConstantes();
   return (
-    <EntityPanel
+    <PanneauBrut
       open entity={entity} link={null} t={theme} caseId="c1" userName="moi" collab={{ connected: false, send: () => {} }}
       stickers={[]} postits={[]} setSelectedId={() => {}} selectedId={entity.id} selectedLinkId={null}
       onClose={() => {}} onCloseLink={() => {}}
@@ -41,13 +44,13 @@ function Panneau({ entity, ...props }: any) {
       links={[]} entities={[entity]} linkCount={() => 0}
       setLinkingFrom={() => {}} setHoldActive={() => {}} logAction={() => {}} genId={() => 'x'}
       CATEGORIES={cst.CATEGORIES} ALL_ITEMS={cst.ALL_ITEMS} LINK_TYPES={cst.LINK_TYPES}
-      Icons={{}} isViewer={false} normalizeAddress={(a: any) => a} getStrengthFromConfidence={() => 'confirmed'}
+      Icons={{}} isViewer={false} normalizeAddress={(a: string) => a} getStrengthFromConfidence={() => 'confirmed'}
       pluginEngine={null} {...props}
     />
   );
 }
 
-async function monter(element: string | number | bigint | boolean | Iterable<React.ReactNode> | Promise<string | number | bigint | boolean | React.ReactPortal | React.ReactElement<unknown, string | React.JSXElementConstructor<any>> | Iterable<React.ReactNode> | null | undefined> | React.JSX.Element | null | undefined) {
+async function monter(element: ReactNode) {
   localStorage.setItem('om_lang', 'fr');
   await act(async () => racine.render(<I18nProvider><MemoryRouter>{element}</MemoryRouter></I18nProvider>));
   await act(async () => { await Promise.resolve(); });

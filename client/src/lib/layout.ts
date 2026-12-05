@@ -28,12 +28,15 @@ export const OVERLAP_BUDGET_MS = 30;
 export const maxPassesOverlap = (n: number): number => Math.max(40, Math.min(150, n * 3));
 
 /** Deux entités se chevauchent-elles ? (sans tenir compte de la marge) */
-export function entitiesOverlap(a: { id?: unknown; x?: any; y?: any; }, b: { id?: unknown; x?: any; y?: any; }) {
+/** Position d'une entité sur le canevas. */
+export interface Positioned { id?: string; x: number; y: number }
+
+export function entitiesOverlap(a: Positioned, b: Positioned) {
   return Math.abs(a.x - b.x) < ENT_W && Math.abs(a.y - b.y) < ENT_H;
 }
 
 /** Nombre de paires en chevauchement - utile aux tests et au diagnostic. */
-export function countOverlaps(items: string | any[]) {
+export function countOverlaps(items: Positioned[]) {
   let n = 0;
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) if (entitiesOverlap(items[i], items[j])) n++;
@@ -59,12 +62,13 @@ export function countOverlaps(items: string | any[]) {
  * @param {{now?:()=>number}} [opts]     injection d'horloge, pour les tests
  * @returns {{positions:Map<string,{x:number,y:number}>, moved:Array, passes:number, budgetHit:boolean}}
  */
-export function resolveOverlapPositions(items: any[], figees: string | Iterable<string> | null | undefined, opts = {}) {
-  const now = (opts as any).now || (() => Date.now());
-  const fixe = new Set(figees == null ? [] : (Array.isArray(figees) ? figees : [figees]));
+export function resolveOverlapPositions(items: (Positioned & { id: string })[], figees: string | Iterable<string> | null | undefined, opts: { now?: () => number } = {}) {
+  const now = opts.now || (() => Date.now());
+  // Une chaîne est aussi itérable : la tester d'abord, sinon on éclaterait un id en caractères.
+  const fixe = new Set<string>(figees == null ? [] : (typeof figees === 'string' ? [figees] : [...figees]));
   const EW = ENT_W + MIN_GAP_ENT, EH = ENT_H + MIN_GAP_ENT;
 
-  const pos = new Map(items.map((e) => [e.id, { x: e.x, y: e.y }]));
+  const pos = new Map<string, { x: number; y: number }>(items.map((e) => [e.id, { x: e.x, y: e.y }]));
   const debut = now(), plafond = maxPassesOverlap(items.length);
   let passes = 0, budgetHit = false;
 
@@ -74,7 +78,7 @@ export function resolveOverlapPositions(items: any[], figees: string | Iterable<
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
         const ida = items[i].id, idb = items[j].id;
-        const a: any = pos.get(ida), b: any = pos.get(idb);
+        const a = pos.get(ida)!, b = pos.get(idb)!;
         const penX = EW - Math.abs(a.x - b.x);
         const penY = EH - Math.abs(a.y - b.y);
         if (penX <= 0 || penY <= 0) continue;          // pas de chevauchement
@@ -99,9 +103,9 @@ export function resolveOverlapPositions(items: any[], figees: string | Iterable<
     if (now() - debut > OVERLAP_BUDGET_MS) { budgetHit = true; break; }
   }
 
-  const moved: any[] = [];
+  const moved: { id: string; x: number; y: number }[] = [];
   for (const e of items) {
-    const p: any = pos.get(e.id);
+    const p = pos.get(e.id)!;
     const x = Math.round(p.x), y = Math.round(p.y);
     p.x = x; p.y = y;
     if (x !== e.x || y !== e.y) moved.push({ id: e.id, x, y });

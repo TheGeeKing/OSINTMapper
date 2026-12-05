@@ -1,5 +1,6 @@
 import React from 'react';
 import { LANGUES, useLangue } from '../i18n';
+import type { Palette } from '../lib/theme.tsx';
 
 /**
  * Flag-based language picker.
@@ -12,7 +13,7 @@ import { LANGUES, useLangue } from '../i18n';
  * alone: the white of the French flag already creates a halo that would blur
  * the cue.
  */
-export default function SelecteurLangue({ t: theme, compact = false }: any) {
+export default function SelecteurLangue({ t: theme, compact = false }: { t: Pick<Palette, 'accent'>; compact?: boolean }) {
   const { langue, changerLangue } = useLangue();
   return (
     <div role="group" aria-label="Langue / Language / Sprache"

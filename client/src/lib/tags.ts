@@ -41,8 +41,8 @@ export function contient(liste: string[], tag: string) {
  */
 export function ajouterTags(liste: string[], saisie: string) {
   const resultat = [...liste];
-  const ajoutes: any[] = [];
-  const ignores: any[] = [];
+  const ajoutes: string[] = [];
+  const ignores: string[] = [];
 
   for (const morceau of String(saisie ?? '').split(/[,\n\r\t;]+/)) {
     const tag = normaliserTag(morceau);

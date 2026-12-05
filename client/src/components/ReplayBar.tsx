@@ -1,3 +1,4 @@
+import type { Palette } from '../lib/theme.tsx';
 import { useT } from '../i18n';
 import React, { useEffect, useRef, useState, useMemo, type CSSProperties } from 'react';
 import { buildReplay, prochaineEtape, compteA } from '../lib/replay.ts';
@@ -26,7 +27,7 @@ interface Props {
   graphe: Graph;
   instant: number | null;
   setInstant: (instant: number | null) => void;
-  theme: Record<string, string>;
+  theme: Palette;
   onClose?: () => void;
 }
 
@@ -135,7 +136,7 @@ export default function ReplayBar({ graphe, instant, setInstant, theme: t, onClo
   );
 }
 
-const socle = (t: Record<string, string>): CSSProperties => ({
+const socle = (t: Palette): CSSProperties => ({
   position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)',
   width: 'min(860px, calc(100% - 32px))', zIndex: 20,
   display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',

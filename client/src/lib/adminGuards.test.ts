@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
  * Ces tests décrivent le contrat attendu du serveur ; ils échoueront si la
  * règle change ici sans être répercutée là-bas.
  */
-function refuseSiDernierAdmin(cible: { role: any; active: any; } | null, adminsActifs: number) {
+function refuseSiDernierAdmin(cible: { role: string; active: boolean } | null, adminsActifs: number) {
   if (!cible || cible.role !== 'ADMIN' || !cible.active) return null;
   return adminsActifs <= 1 ? 'dernier administrateur' : null;
 }

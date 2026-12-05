@@ -1,7 +1,14 @@
-import { fmtDate } from './utils.ts';
+import { fmtDate, type MapPoint, type Segment } from './utils.ts';
 // Le contenu exporté suit la langue de qui exporte : le fichier part avec
 // l'analyste, pas avec l'instance.
 import { traduire } from '../../i18n';
+
+/** Entité GeoJSON : seuls les champs que cet export produit. */
+interface GeoJsonFeature {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: number[] } | { type: 'LineString'; coordinates: number[][] };
+  properties: Record<string, unknown>;
+}
 
 /** Trigger file download in browser */
 function download(content: BlobPart, filename: string, mime: string) {
@@ -19,7 +26,7 @@ function esc(s: string) { return String(s || '').replace(/&/g, '&amp;').replace(
 // ═══════════════════════════════════════════
 // KML - Google Earth / Google Maps / QGIS
 // ═══════════════════════════════════════════
-export function exportKML(geoPoints: any[], segments: any[], title = 'OSINTMapper') {
+export function exportKML(geoPoints: MapPoint[], segments: Segment[], title = 'OSINTMapper') {
   const placemarks = geoPoints.map((p) => `
     <Placemark>
       <name>${esc(p.label)}</name>
@@ -57,8 +64,8 @@ export function exportKML(geoPoints: any[], segments: any[], title = 'OSINTMappe
 // ═══════════════════════════════════════════
 // GeoJSON - Leaflet / Mapbox / QGIS / Kepler
 // ═══════════════════════════════════════════
-export function exportGeoJSON(geoPoints: any[], segments: any[], title = 'OSINTMapper') {
-  const features: any[] = [];
+export function exportGeoJSON(geoPoints: MapPoint[], segments: Segment[], title = 'OSINTMapper') {
+  const features: GeoJsonFeature[] = [];
 
   // Points
   geoPoints.forEach((p) => {
@@ -89,7 +96,7 @@ export function exportGeoJSON(geoPoints: any[], segments: any[], title = 'OSINTM
 // ═══════════════════════════════════════════
 // GPX - GPS devices / Strava / Komoot / OsmAnd
 // ═══════════════════════════════════════════
-export function exportGPX(geoPoints: any[], segments: any[], title = 'OSINTMapper') {
+export function exportGPX(geoPoints: MapPoint[], segments: Segment[], title = 'OSINTMapper') {
   const wpts = geoPoints.map((p) => `
   <wpt lat="${p.lat}" lon="${p.lng}">
     <name>${esc(p.label)}</name>
@@ -130,7 +137,7 @@ ${track}
 // ═══════════════════════════════════════════
 // CSV - Excel / Google Sheets / tout
 // ═══════════════════════════════════════════
-export function exportCSV(geoPoints: any[], segments: any) {
+export function exportCSV(geoPoints: MapPoint[], _segments?: Segment[]) {
   const header = 'label,latitude,longitude,date,type,subtype,source,color,entityId';
   const rows = geoPoints.map((p) =>
     `"${(p.label || '').replace(/"/g, '""')}",${p.lat},${p.lng},"${p.date || ''}","${p.type || ''}","${p.subtype || ''}","${p.source || ''}","${p.color || ''}","${p.id || ''}"`

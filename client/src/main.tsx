@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, type ReactElement } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import useAuthStore from './stores/authStore';
@@ -12,7 +12,7 @@ import Room from './pages/Room';
 import Admin from './pages/Admin';
 
 // Auth guard component
-function ProtectedRoute({ children }: any) {
+function ProtectedRoute({ children }: { children: ReactElement }) {
   const { user, loading } = useAuthStore();
   const tr = useT();
   if (loading) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#0d1117', color: '#e2e4ed' }}>{tr('commun.chargement')}</div>;
@@ -20,7 +20,7 @@ function ProtectedRoute({ children }: any) {
   return children;
 }
 
-function AdminRoute({ children }: any) {
+function AdminRoute({ children }: { children: ReactElement }) {
   const { user, loading } = useAuthStore();
   const tr = useT();
   if (loading) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#0d1117', color: '#e2e4ed' }}>{tr('commun.chargement')}</div>;
@@ -30,7 +30,7 @@ function AdminRoute({ children }: any) {
 }
 
 function App() {
-  const checkAuth = useAuthStore(s => (s as any).checkAuth);
+  const checkAuth = useAuthStore(s => s.checkAuth);
 
   useEffect(() => { checkAuth(); }, []);
 

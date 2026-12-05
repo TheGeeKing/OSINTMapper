@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useT, useLangue } from '../../i18n';
+import type { Palette } from '../../lib/theme.tsx';
+import type { PluginInfo } from './types.ts';
 
 /**
  * Rendu de la documentation d'un plugin.
@@ -42,7 +44,7 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
 });
 
 /** Feuille de style locale : le HTML produit par marked est nu, sans style inline. */
-function styles(t: { border: any; surfaceAlt: any; bg: any; }) {
+function styles(t: Pick<Palette, 'border' | 'surfaceAlt' | 'bg'>) {
   return `
 .om-md { line-height: 1.7; }
 .om-md > *:first-child { margin-top: 0; }
@@ -67,7 +69,12 @@ function styles(t: { border: any; surfaceAlt: any; bg: any; }) {
 `;
 }
 
-export default function DocViewer({ plugin, theme: t }: any) {
+interface Props {
+  plugin: Pick<PluginInfo, 'docs' | 'docsI18n'>;
+  theme: Palette;
+}
+
+export default function DocViewer({ plugin, theme: t }: Props) {
   const tr = useT();
   const { langue } = useLangue();
 

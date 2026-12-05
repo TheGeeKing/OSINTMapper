@@ -36,17 +36,20 @@ export const themes = {
  *              aplati en `{ id: colors }`. Les appelants qui n'ont pas accès au
  *              moteur de plugins peuvent l'omettre.
  */
-export function resolveTheme(id: string | null | undefined, extra?: Record<string, any> | undefined) {
+export type Palette = typeof themes.dark;
+
+export function resolveTheme(id: string | null | undefined, extra?: Record<string, Palette>): Palette {
   const key = id ?? 'dark';
-  return (extra && extra[key]) || (themes as Record<string, typeof themes.dark>)[key] || themes.dark;
+  return (extra && extra[key]) || (themes as Record<string, Palette>)[key] || themes.dark;
 }
 
 /** Palettes des thèmes déclarés par les plugins activés, prêtes pour resolveTheme. */
-export function pluginPalettes(engine: { register?: (manifest: any, components?: {}) => { ok: boolean; problems: any[]; }; getAll?: () => any[]; get?: (id: any) => any; getThemes: any; getByHook?: (hookName: any) => any[]; applyCaseDefaults?: (ids?: never[]) => any[]; enable?: (id: any) => void; disable?: (id: any) => void; toggle?: (id: any) => any; isEnabled?: (id: any) => boolean; getSettings?: (id: any) => any; updateSetting?: (id: any, key: any, value: any) => void; enableAll?: () => void; disableAll?: () => void; stats?: () => { total: number; enabled: number; }; } | null) {
-  const out: Record<string, any> = {};
+export function pluginPalettes(engine: { getThemes?: () => Record<string, { id?: string; colors?: Record<string, string> }> } | null | undefined) {
+  const out: Record<string, Palette> = {};
   if (!engine?.getThemes) return out;
   for (const [id, th] of Object.entries(engine.getThemes())) {
-    if ((th as any)?.colors) out[id] = (th as any).colors;
+    // Les couleurs d'un plugin sont validées à l'enregistrement (jetons requis).
+    if (th?.colors) out[id] = th.colors as Palette;
   }
   return out;
 }
@@ -69,7 +72,7 @@ export const Icons = {
   grid:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>,
   plus:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>,
   logout:<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>,
-  chev:(o: any)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
+  chev:(o: boolean)=><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{transform:o?"rotate(90deg)":"rotate(0)",transition:"transform 0.2s"}}><polyline points="9 18 15 12 9 6"/></svg>,
 };
 
 export function useTheme() {

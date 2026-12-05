@@ -7,13 +7,14 @@
  * ce que fait le navigateur.
  */
 // @vitest-environment jsdom
+import { themes, type Palette } from '../lib/theme.tsx';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import TagInput from './TagInput.tsx';
 import { I18nProvider } from '../i18n';
 
-const t = { bg: '#000', border: '#333', accent: '#58a6ff', text: '#fff', textMuted: '#888' };
+const t: Palette = { ...themes.dark, bg: '#000', border: '#333', accent: '#58a6ff', text: '#fff', textMuted: '#888' };
 
 let conteneur: HTMLElement, racine: Root;
 beforeEach(() => {

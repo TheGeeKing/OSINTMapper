@@ -1,28 +1,42 @@
-import React from 'react';
+import React, { type ErrorInfo, type ReactNode } from 'react';
 // Composant de CLASSE : pas de hook possible, on passe par `traduire`.
 import { traduire } from '../../i18n';
+import type { Palette } from '../../lib/theme.tsx';
+
+interface Props {
+  pluginId: string;
+  pluginName?: string;
+  /** Palette courante ; les couleurs absentes retombent sur le thème sombre. */
+  theme?: Partial<Palette>;
+  children?: ReactNode;
+}
+
+interface State {
+  hasError: boolean;
+  error: Error | null;
+}
 
 /**
  * Error Boundary for plugins.
  * Catches render errors and shows a fallback instead of crashing the entire app.
  */
-export class PluginErrorBoundary extends React.Component<any, any> {
-  constructor(props: any) {
+export class PluginErrorBoundary extends React.Component<Props, State> {
+  constructor(props: Props) {
     super(props);
     this.state = { hasError: false, error: null };
   }
 
-  static getDerivedStateFromError(error: any) {
+  static getDerivedStateFromError(error: Error): State {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: any, errorInfo: any) {
-    console.error(`[Plugin "${(this.props as any).pluginId}"] Crash:`, error, errorInfo);
+  override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error(`[Plugin "${this.props.pluginId}"] Crash:`, error, errorInfo);
   }
 
-  render() {
-    if ((this.state as any).hasError) {
-      const t = (this.props as any).theme || {};
+  override render() {
+    if (this.state.hasError) {
+      const t = this.props.theme || {};
       return (
         <div style={{
           padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
@@ -30,12 +44,12 @@ export class PluginErrorBoundary extends React.Component<any, any> {
           fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
         }}>
           <span style={{ fontSize: 36 }}>💥</span>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>{traduire('plugin.plante', { nom: (this.props as any).pluginName || (this.props as any).pluginId })}</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>{traduire('plugin.plante', { nom: this.props.pluginName || this.props.pluginId })}</div>
           <code style={{
             fontSize: 11, color: '#ef4444', background: (t.surfaceAlt || '#1c2333'),
             padding: '8px 14px', borderRadius: 8, maxWidth: 400, overflow: 'auto', whiteSpace: 'pre-wrap',
           }}>
-            {(this.state as any).error?.message || traduire('plugin.erreurInconnue')}
+            {this.state.error?.message || traduire('plugin.erreurInconnue')}
           </code>
           <button onClick={() => this.setState({ hasError: false, error: null })} style={{
             padding: '8px 20px', borderRadius: 8, border: 'none', fontSize: 12, fontWeight: 700,
@@ -46,6 +60,6 @@ export class PluginErrorBoundary extends React.Component<any, any> {
         </div>
       );
     }
-    return (this.props as any).children;
+    return this.props.children;
   }
 }

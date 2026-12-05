@@ -45,7 +45,7 @@ describe('documentation des plugins', () => {
     it(`la traduction ${langue} garde la structure du document`, () => {
       // Un titre perdu, un tableau oublié : la traduction diverge du contenu
       // qu'elle est censée rendre. On compare le SQUELETTE, pas les mots.
-      const ecarts: any[] = [];
+      const ecarts: string[] = [];
       for (const p of pluginsAvecDoc()) {
         if (!fs.existsSync(path.join(racine, p, `docs.${langue}.md`))) continue;
         const titres = (s: string) => (s.match(/^#{1,3} /gm) || []).length;
@@ -60,7 +60,7 @@ describe('documentation des plugins', () => {
   }
 
   it('aucune documentation vide', () => {
-    const vides: any[] = [];
+    const vides: string[] = [];
     for (const p of pluginsAvecDoc()) {
       for (const f of ['docs.md', ...LANGUES.map(l => `docs.${l}.md`)]) {
         const chemin = path.join(racine, p, f);

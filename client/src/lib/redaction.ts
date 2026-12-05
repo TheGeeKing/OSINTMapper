@@ -36,7 +36,9 @@ export function maskValue(value: string | null, style = 'all') {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Replace every sensitive value found in `text`; returns `[newText, replacements]`. */
-function scrubText(text: any, secrets: string | any[]) {
+interface Secret { raw: string; masked: string }
+
+function scrubText(text: string, secrets: Secret[]): [string, number] {
   if (typeof text !== 'string' || !text || !secrets.length) return [text, 0];
   let out = text;
   let n = 0;
@@ -48,8 +50,8 @@ function scrubText(text: any, secrets: string | any[]) {
 }
 
 /** Every sensitive value of the case, longest first so a value never half-matches inside another. */
-function collectSecrets(entities: any) {
-  const seen = new Map();
+function collectSecrets(entities: RedactableEntity[] | null | undefined): Secret[] {
+  const seen = new Map<string, Secret>();
   for (const e of entities || []) {
     const meta = e.metadata || {};
     for (const def of getFields(e.subtype)) {
@@ -81,10 +83,10 @@ function collectSecrets(entities: any) {
  * Returns `{ entity, masked }`.
  */
 interface Dated { action?: unknown; [k: string]: unknown }
-interface Labelled { label?: unknown; [k: string]: unknown }
-interface RedactableEntity { metadata?: EntityMeta; subtype?: string; comments?: { text?: unknown; [k: string]: unknown }[]; label?: unknown; description?: unknown; notes?: unknown; [k: string]: unknown }
+export interface Labelled { label?: unknown; [k: string]: unknown }
+export interface RedactableEntity { metadata?: EntityMeta; subtype?: string; comments?: { text?: unknown; [k: string]: unknown }[]; label?: unknown; description?: unknown; notes?: unknown; [k: string]: unknown }
 
-function redactOne<E extends RedactableEntity>(entity: E, secrets: any[]): { entity: E; masked: number } {
+function redactOne<E extends RedactableEntity>(entity: E, secrets: Secret[]): { entity: E; masked: number } {
   const meta: EntityMeta & { tags?: string[]; aliases?: string[]; address?: string; _history?: Dated[] } = { ...(entity.metadata || {}) };
   let masked = 0;
   const props = meta.props ? { ...meta.props } : null;
@@ -110,7 +112,7 @@ function redactOne<E extends RedactableEntity>(entity: E, secrets: any[]): { ent
   if (raws) { if (Object.keys(raws).length) meta.props_raw = raws; else delete meta.props_raw; }
 
   const text = (s: string) => { const [out, n] = scrubText(s, secrets); masked += n; return out; };
-  const list = (a: any[]) => (Array.isArray(a) ? a.map(text) : a);
+  const list = (a: string[]) => (Array.isArray(a) ? a.map(text) : a);
   if (meta.tags) meta.tags = list(meta.tags);
   if (meta.aliases) meta.aliases = list(meta.aliases);
   if (typeof meta.address === 'string') meta.address = text(meta.address);

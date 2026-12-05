@@ -16,13 +16,13 @@ export default function Graph() {
   const t = themes.dark;
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [unlockError, setUnlockError] = useState('');
-  const [caseData, setCaseData] = useState<any>(null);
+  const [, setCaseData] = useState<unknown>(null);
 
   useEffect(() => {
-    api(`/api/cases/${caseId}`)
+    api<{ needsUnlock?: boolean }>(`/api/cases/${caseId}`)
       .then(data => {
         if (data.needsUnlock) {
           setNeedsUnlock(true);
@@ -32,13 +32,13 @@ export default function Graph() {
           setLoading(false);
         }
       })
-      .catch(e => { setError(e.message); setLoading(false); });
+      .catch((e: unknown) => { setError(errMessage(e)); setLoading(false); });
   }, [caseId]);
 
-  const handleUnlock = async (password: any) => {
+  const handleUnlock = async (password: string) => {
     setUnlockError('');
     try {
-      const data = await api(`/api/cases/${caseId}/unlock`, {
+      await api(`/api/cases/${caseId}/unlock`, {
         method: 'POST',
         body: JSON.stringify({ password }),
       });
@@ -83,7 +83,7 @@ export default function Graph() {
 
   return (
     <OSINTMapper
-      caseId={caseId}
+      caseId={caseId ?? ""}
       userName={user?.displayName || user?.username || 'User'}
       userRole={user?.role || 'ANALYST'}
       onQuit={() => navigate('/dashboard')}

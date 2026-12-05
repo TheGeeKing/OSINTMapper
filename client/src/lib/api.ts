@@ -19,12 +19,12 @@ const BASE = import.meta.env.VITE_API_URL || '';
  */
 export const fetchOpts = { credentials: 'include' };
 
-export async function api(path: string, options = {}) {
+export async function api<T = unknown>(path: string, options: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...(options as any).headers,
+      ...options.headers,
     },
     credentials: 'include',
   });
@@ -38,7 +38,7 @@ export async function api(path: string, options = {}) {
 
   const data = await res.json();
   if (!res.ok) throw new Error(messageErreur(data));
-  return data;
+  return data as T;
 }
 
 /**
@@ -49,11 +49,13 @@ export async function api(path: string, options = {}) {
  * les journaux et pour un client non mis à jour. Une erreur sans code connu
  * retombe donc sur le texte du serveur plutôt que d'afficher une clé.
  */
-export function messageErreur(data: { code?: any; error?: any; params?: any; } | null) {
+export interface ErreurServeur { code?: string; error?: string; params?: Record<string, string | number> }
+
+export function messageErreur(data: ErreurServeur | null) {
   if (!data) return traduire('erreurs.server_error');
   const params = { ...(data.params || {}) };
   // Le serveur envoie une CLÉ d'action ('demote'…), pas un mot déjà traduit.
-  if (params.action) params.action = traduire(`erreurs.action.${params.action}`, null, params.action);
+  if (params.action) params.action = traduire(`erreurs.action.${params.action}`, null, String(params.action));
   if (data.code) return traduire(`erreurs.${data.code}`, params, data.error || data.code);
   return data.error || traduire('erreurs.server_error');
 }

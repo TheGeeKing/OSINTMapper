@@ -1,3 +1,4 @@
+import { themes, type Palette } from './theme.tsx';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { getLocale } from "../i18n";
@@ -16,7 +17,7 @@ export interface ExportPdfArgs {
   timeline?: TimelineEvent[];
   caseInfo?: { title?: string; description?: string };
   canvasEl?: HTMLElement | null;
-  theme?: Record<string, string>;
+  theme?: Partial<Palette>;
   tr?: Translator;
   redact?: boolean;
 }
@@ -45,7 +46,8 @@ export interface ExportPdfArgs {
  *           rend la clé, visible donc corrigeable.
  */
 export async function exporterPdf({ entities = [], links = [], stickers = [], timeline = [], caseInfo = {}, canvasEl = null, theme = {}, tr = (k) => k, redact = false }: ExportPdfArgs) {
-  const t = theme;
+  // Jeton absent (appelant partiel) : retomber sur le thème sombre plutôt que sur `undefined`.
+  const t: Palette = { ...themes.dark, ...theme };
   // Expurgation faite ICI, une fois, avant toute mise en page : le nom d'une
   // entité, la table de synthèse et la chronologie lisent les mêmes données.
   let masked = 0;
@@ -148,7 +150,7 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
   pdf.setFontSize(12);pdf.setTextColor(255,255,255);pdf.text(tr("pdf.resumeGlobal"),M+3,y+6);y+=14;
 
   // Stats par categorie
-  const catStats: Record<string, any>={};
+  const catStats: Record<string, number>={};
   entities.forEach((e)=>{const cat=CATEGORIES.find(c=>c.id===e.type);const label=cat?.label||e.type;catStats[label]=(catStats[label]||0)+1;});
   
   pdf.setFontSize(10);black();pdf.setFont("helvetica","bold");pdf.text(tr("pdf.entitesParCategorie"),M,y);y+=6;
@@ -162,7 +164,7 @@ export async function exporterPdf({ entities = [], links = [], stickers = [], ti
   y+=6;
 
   // Link type stats
-  const linkStats: Record<string, any>={};
+  const linkStats: Record<string, number>={};
   links.forEach((l)=>{const lt=LINK_TYPES.find(t=>t.id===l.type)||LINK_TYPES[0];linkStats[lt.label]=(linkStats[lt.label]||0)+1;});
   checkPage(10);
   pdf.setFontSize(10);pdf.setFont("helvetica","bold");black();pdf.text(tr("pdf.liensParType"),M,y);y+=6;

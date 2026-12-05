@@ -19,7 +19,7 @@ export default function Room() {
   const t = themes.dark;
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('room.connexion');
   const [needsUnlock, setNeedsUnlock] = useState(false);
   const [unlockError, setUnlockError] = useState('');
@@ -42,7 +42,7 @@ export default function Room() {
         setStatus('room.chargementGraphe');
         // Enquête chiffrée dont le serveur ne détient pas (ou plus) la clé :
         // la salle serait refusée (4412). On demande le mot de passe d'abord.
-        const data = await api(`/api/cases/${caseId}`);
+        const data = await api<{ needsUnlock?: boolean }>(`/api/cases/${caseId}`);
         if (data?.needsUnlock) setNeedsUnlock(true);
 
         setLoading(false);
@@ -55,7 +55,7 @@ export default function Room() {
     joinAndLoad();
   }, [caseId, user?.id, invite]);
 
-  const handleUnlock = async (password: any) => {
+  const handleUnlock = async (password: string) => {
     setUnlockError('');
     try {
       await api(`/api/cases/${caseId}/unlock`, { method: 'POST', body: JSON.stringify({ password }) });
@@ -97,7 +97,7 @@ export default function Room() {
 
   return (
     <OSINTMapper
-      caseId={caseId}
+      caseId={caseId ?? ""}
       userName={user?.displayName || user?.username || 'User'}
       userRole={user?.role || 'ANALYST'}
       onQuit={() => navigate('/dashboard')}

@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { traduire } from '../i18n';
-import type { TimelineEvent } from '../lib/graphTypes.ts';
-import type { Collaborator, RoomUser, JoinRequest, ChatMessage } from '../lib/collabTypes.ts';
+import type { Entity, Link, Postit, Sticker, TimelineEvent } from '../lib/graphTypes.ts';
+import type { Collaborator, RoomUser, JoinRequest, ChatMessage, InitialState, YjsStateResponse, CollabEvents, UseCollaborationArgs } from '../lib/collabTypes.ts';
 
 /**
  * useCollaboration - Yjs-powered, subscriber pattern.
@@ -19,6 +19,9 @@ import type { Collaborator, RoomUser, JoinRequest, ChatMessage } from '../lib/co
  *   Multiple components (Graph, Whiteboard) can listen without overwriting.
  */
 const LOCAL_ORIGIN = 'local';
+
+/** Un écouteur d'événement distant ; les arguments exacts dépendent de l'événement (`CollabEvents`). */
+type Listener = (...args: never[]) => void;
 
 // Les traces de synchronisation sont très bavardes (une ligne par mutation et
 // par observer). On les garde disponibles via localStorage.om_debug = '1'.
@@ -60,42 +63,42 @@ function plain(v: unknown) {
  *   HTTP. Auparavant le hook se connectait toujours, si bien que deux sessions
  *   « solo » sur la même enquête se synchronisaient partiellement.
  */
-export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }: any) {
+export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }: UseCollaborationArgs) {
   const [connected, setConnected] = useState(false);
   const [synced, setSynced] = useState(false);
-  const [initialState, setInitialState] = useState<any>(null);
+  const [initialState, setInitialState] = useState<InitialState | null>(null);
   const [collaborators, setCollaborators] = useState<Record<string, Collaborator>>({});
 
   const [isOwner, setIsOwner] = useState(false);
   const [collabRole, setCollabRole] = useState('editor'); // viewer | editor
   const [collabRoles, setCollabRoles] = useState<Record<string, string>>({}); // userId → role
-  const [roleError, setRoleError] = useState<any>(null); // refus du serveur, à afficher
-  const [joinStatus, setJoinStatus] = useState<any>(null);
+  const [roleError, setRoleError] = useState<string | null>(null); // refus du serveur, à afficher
+  const [joinStatus, setJoinStatus] = useState<string | null>(null);
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [kicked, setKicked] = useState(false);
   const [ownerDisconnected, setOwnerDisconnected] = useState(false);
   // Le serveur n'a plus la clé de l'enquête chiffrée : le travail attend en mémoire.
   const [needsUnlock, setNeedsUnlock] = useState(false);
-  const [syncError, setSyncError] = useState<any>(null); // null | 'unauthorized' | 'forbidden'
-  const [userId, setUserId] = useState<any>(null); // renseigné par custom:init
+  const [syncError, setSyncError] = useState<string | null>(null); // null | 'unauthorized' | 'forbidden'
+  const [userId, setUserId] = useState<string | null>(null); // renseigné par custom:init
   const [roomUsers, setRoomUsers] = useState<RoomUser[]>([]); // membres présents (via /ws-custom)
   const [chatThrottled, setChatThrottled] = useState(0); // secondes avant réessai
 
   // Le doc est exposé en state (et pas seulement en ref) pour que les effets
   // qui en dépendent - provider, chargement solo - se relancent quand il est
   // recréé. Une ref ne déclencherait aucune ré-exécution.
-  const [doc, setDoc] = useState<any>(null);
+  const [doc, setDoc] = useState<Y.Doc | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
-  const undoRef = useRef<any>(null);
-  const docRef = useRef<any>(null);
-  const providerRef = useRef<any>(null);
-  const customWsRef = useRef<any>(null);
-  const listenersRef = useRef<Record<string, Set<(...args: any[]) => void>>>({}); // event → Set<fn>
+  const undoRef = useRef<Y.UndoManager | null>(null);
+  const docRef = useRef<Y.Doc | null>(null);
+  const providerRef = useRef<WebsocketProvider | null>(null);
+  const customWsRef = useRef<WebSocket | null>(null);
+  const listenersRef = useRef<Record<string, Set<Listener>>>({}); // event → Set<fn>
   const initializedRef = useRef(false);
-  const reconnectTimer = useRef<any>(null);
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userColor = useRef(`hsl(${Math.random() * 360}, 70%, 60%)`);
 
   /**
@@ -134,27 +137,15 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
   const dispatch = useCallback((event: string, ...args: unknown[]) => {
     const fns = listenersRef.current[event];
     log(`[collab] dispatch '${event}' → ${fns?.size || 0} listeners`);
-    if (fns) fns.forEach((fn) => { try { fn(...args); } catch(e) { console.error(`[collab] listener error ${event}:`, e); } });
+    if (fns) fns.forEach((fn) => { try { (fn as (...a: unknown[]) => void)(...args); } catch(e) { console.error(`[collab] listener error ${event}:`, e); } });
   }, []);
 
-  const addListener = useCallback((event: string, fn: (...args: any[]) => void) => {
+  const addListener = useCallback(<E extends keyof CollabEvents>(event: E, fn: (...args: CollabEvents[E]) => void) => {
     if (!listenersRef.current[event]) listenersRef.current[event] = new Set();
-    listenersRef.current[event].add(fn);
+    listenersRef.current[event].add(fn as unknown as Listener);
     log(`[collab] addListener '${event}' → now ${listenersRef.current[event].size} listener(s). Total events: ${Object.keys(listenersRef.current).join(', ')}`);
-    return () => listenersRef.current[event]?.delete(fn);
+    return () => listenersRef.current[event]?.delete(fn as unknown as Listener);
   }, []);
-
-  // Legacy compat: onRemote({onEntityAdd, ...}) → registers each as listener
-  const onRemote = useCallback((handlers: { [s: string]: unknown; } | ArrayLike<unknown>) => {
-    const unsubs: any[] = [];
-    for (const [key, fn] of Object.entries(handlers)) {
-      // Convert onEntityAdd → entity:add, onWbElementAdd → wb:element:add etc.
-      const event = key.replace(/^on/, '').replace(/([A-Z])/g, ':$1').toLowerCase().replace(/^:/, '');
-      unsubs.push(addListener(event, fn as (...args: any[]) => void));
-    }
-    // Return unsub function
-    return () => unsubs.forEach(u => u());
-  }, [addListener]);
 
   // ═══ DOCUMENT LOCAL (les deux modes) ═══
   //
@@ -275,7 +266,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
     let alive = true;
     fetch(`${apiBase}/api/yjs-state/${roomId}`, { credentials: 'include' })
       .then(r => (r.ok ? r.json() : null))
-      .then(data => {
+      .then((data: YjsStateResponse | null) => {
         if (!alive) return;
         // Échec de chargement : on le signale au lieu de fabriquer un état vide,
         // sans quoi l'autosave écraserait l'enquête réelle.
@@ -345,11 +336,12 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
       headers: { 'Content-Type': 'application/json' },
     })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => startProvider(d?.ticket ? { ticket: d.ticket } : {}))
+      .then((d: { ticket?: string } | null) => startProvider(d?.ticket ? { ticket: d.ticket } : {}))
       .catch(() => startProvider({}));
 
     function attachProviderHandlers(provider: WebsocketProvider) {
-    provider.on('status', ({ status }: any) => { log(`[collab] Yjs status: ${status}`); setConnected(status === 'connected'); });
+    if (!doc) return;
+    provider.on('status', ({ status }: { status: string }) => { log(`[collab] Yjs status: ${status}`); setConnected(status === 'connected'); });
 
     // Le serveur ferme avec 4401 (token invalide) ou 4403 (pas d'accès à
     // l'enquête). Inutile de laisser le provider boucler sur la reconnexion :
@@ -378,7 +370,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
           metaMap.set('initialized', true);
           fetch(`${apiBase}/api/yjs-state/${roomId}`, { credentials: 'include' })
             .then(r => r.ok ? r.json() : null)
-            .then(data => {
+            .then((data: YjsStateResponse | null) => {
               if (!data) { setInitialState({ entities: [], links: [], stickers: [], postits: [], timeline: [], caseInfo: {}, loadFailed: true }); return; }
               doc.transact(() => {
                 if (data.entities) for (const [id, ent] of Object.entries(data.entities)) entMap.set(id, toYItem(ent));
@@ -402,11 +394,11 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
           // partagé tel quel, même s'il est vide (suppressions légitimes).
           log(`[collab] session déjà initialisée (${entMap.size} entités) - pas de rechargement JSON`);
           setInitialState({
-            entities: Array.from(entMap.values()).map(plain),
-            links: Array.from(linkMap.values()).map(plain),
-            stickers: Array.from(stickerMap.values()).map(plain),
-            postits: Array.from(postitMap.values()).map(plain),
-            timeline: timelineArray.toArray(),
+            entities: Array.from(entMap.values()).map(plain) as Entity[],
+            links: Array.from(linkMap.values()).map(plain) as Link[],
+            stickers: Array.from(stickerMap.values()).map(plain) as Sticker[],
+            postits: Array.from(postitMap.values()).map(plain) as Postit[],
+            timeline: timelineArray.toArray() as TimelineEvent[],
             caseInfo: {},
           });
         }
@@ -521,11 +513,11 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
       .then(d => { if (alive) { ticket = d?.ticket || null; connect(); } })
       .catch(() => { if (alive) connect(); });
 
-    return () => { alive = false; clearTimeout(reconnectTimer.current); customWsRef.current?.close(); };
+    return () => { alive = false; clearTimeout(reconnectTimer.current ?? undefined); customWsRef.current?.close(); };
   }, [collabMode, roomId, userName, customWsUrl2, apiBase, kicked]);
 
   // ═══ MUTATE Y.Map with LOCAL_ORIGIN ═══
-  const mutate = useCallback((mapName: any, fn: (arg0: any) => any) => {
+  const mutate = useCallback((mapName: string, fn: (map: Y.Map<unknown>) => unknown) => {
     const doc = docRef.current;
     log(`[collab] mutate '${mapName}' doc=${!!doc}`);
     if (!doc) return;
@@ -538,7 +530,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
    * de la même entité ne s'écrasent plus. Réécrire l'objet entier (l'ancien
    * comportement) faisait perdre la modification concurrente.
    */
-  const patchItem = useCallback((mapName: any, id: any, updates: { [s: string]: unknown; } | ArrayLike<unknown>) => {
+  const patchItem = useCallback((mapName: string, id: string, updates: Record<string, unknown>) => {
     mutate(mapName, (m) => {
       const cur = m.get(id);
       if (cur instanceof Y.Map) {
@@ -564,22 +556,22 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
     doc.transact(() => fn(), LOCAL_ORIGIN);
   }, []);
 
-  const sendEntityAdd = useCallback((ent: { id: any; }) => { log('[collab] sendEntityAdd', ent.id); mutate('entities', (m) => m.set(ent.id, toYItem(ent))); }, [mutate]);
-  const sendEntityUpdate = useCallback((id: any, u: any) => patchItem('entities', id, u), [patchItem]);
-  const sendEntityDelete = useCallback((id: any) => mutate('entities', (m) => m.delete(id)), [mutate]);
-  const sendLinkAdd = useCallback((lk: { id: any; }) => mutate('links', (m) => m.set(lk.id, toYItem(lk))), [mutate]);
-  const sendLinkUpdate = useCallback((id: any, u: any) => patchItem('links', id, u), [patchItem]);
-  const sendLinkDelete = useCallback((id: any) => mutate('links', (m) => m.delete(id)), [mutate]);
-  const sendStickerAdd = useCallback((s: { id: any; }) => mutate('stickers', (m) => m.set(s.id, toYItem(s))), [mutate]);
+  const sendEntityAdd = useCallback((ent: { id: string }) => { log('[collab] sendEntityAdd', ent.id); mutate('entities', (m) => m.set(ent.id, toYItem(ent))); }, [mutate]);
+  const sendEntityUpdate = useCallback((id: string, u: Record<string, unknown>) => patchItem('entities', id, u), [patchItem]);
+  const sendEntityDelete = useCallback((id: string) => mutate('entities', (m) => m.delete(id)), [mutate]);
+  const sendLinkAdd = useCallback((lk: { id: string }) => mutate('links', (m) => m.set(lk.id, toYItem(lk))), [mutate]);
+  const sendLinkUpdate = useCallback((id: string, u: Record<string, unknown>) => patchItem('links', id, u), [patchItem]);
+  const sendLinkDelete = useCallback((id: string) => mutate('links', (m) => m.delete(id)), [mutate]);
+  const sendStickerAdd = useCallback((s: { id: string }) => mutate('stickers', (m) => m.set(s.id, toYItem(s))), [mutate]);
   // Les stickers n'avaient qu'add/delete : les déplacer ne partait donc nulle
   // part - ni chez les collaborateurs, ni dans l'historique d'annulation.
-  const sendStickerUpdate = useCallback((id: any, u: any) => patchItem('stickers', id, u), [patchItem]);
-  const sendStickerDelete = useCallback((id: any) => mutate('stickers', (m) => m.delete(id)), [mutate]);
-  const sendPostitAdd = useCallback((p: { id: any; }) => mutate('postits', (m) => m.set(p.id, toYItem(p))), [mutate]);
-  const sendPostitUpdate = useCallback((id: any, u: any) => patchItem('postits', id, u), [patchItem]);
-  const sendPostitDelete = useCallback((id: any) => mutate('postits', (m) => m.delete(id)), [mutate]);
+  const sendStickerUpdate = useCallback((id: string, u: Record<string, unknown>) => patchItem('stickers', id, u), [patchItem]);
+  const sendStickerDelete = useCallback((id: string) => mutate('stickers', (m) => m.delete(id)), [mutate]);
+  const sendPostitAdd = useCallback((p: { id: string }) => mutate('postits', (m) => m.set(p.id, toYItem(p))), [mutate]);
+  const sendPostitUpdate = useCallback((id: string, u: Record<string, unknown>) => patchItem('postits', id, u), [patchItem]);
+  const sendPostitDelete = useCallback((id: string) => mutate('postits', (m) => m.delete(id)), [mutate]);
 
-  const sendTimelineEvent = useCallback((event: any) => {
+  const sendTimelineEvent = useCallback((event: TimelineEvent) => {
     const doc = docRef.current;
     if (!doc) return;
     doc.transact(() => { doc.getArray('timeline').push([event]); }, LOCAL_ORIGIN);
@@ -607,7 +599,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
   // d'awareness : quand un client se coupe brutalement, les autres conservent
   // son état en cache et le rediffusent même aux nouveaux arrivants - le verrou
   // resterait alors éternel. Un bail non renouvelé expire de lui-même.
-  const lockEntity = useCallback((idOrIds: null) => {
+  const lockEntity = useCallback((idOrIds: string | string[] | null) => {
     const aw = providerRef.current?.awareness;
     if (!aw) return;
     // Accepte un identifiant seul ou une liste : lors d'un déplacement de
@@ -648,7 +640,7 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
     const iv = setInterval(() => {
       const aw = providerRef.current?.awareness;
       const cur = aw?.getLocalState()?.editing;
-      if (cur?.ids?.length) aw.setLocalStateField('editing', { ids: cur.ids, ts: Date.now() });
+      if (aw && cur?.ids?.length) aw.setLocalStateField('editing', { ids: cur.ids, ts: Date.now() });
     }, LOCK_RENEW_MS);
     return () => clearInterval(iv);
   }, []);
@@ -664,19 +656,19 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
     return null;
   }, [collaborators]);
 
-  const customSend = useCallback((msg: any) => { if (customWsRef.current?.readyState === 1) customWsRef.current.send(JSON.stringify(msg)); }, []);
-  const sendChat = useCallback((text: any) => customSend({ type: 'chat', text }), [customSend]);
-  const approveJoin = useCallback((uid: any) => { customSend({ type: 'join:approve', userId: uid }); setJoinRequests((p) => p.filter((r) => r.user.id !== uid)); }, [customSend]);
-  const denyJoin = useCallback((uid: any) => { customSend({ type: 'join:deny', userId: uid }); setJoinRequests((p) => p.filter((r) => r.user.id !== uid)); }, [customSend]);
-  const kickUser = useCallback((uid: any) => customSend({ type: 'kick', targetUserId: uid }), [customSend]);
-  const setUserRole = useCallback((uid: any, role: any) => customSend({ type: 'role:set', targetUserId: uid, role }), [customSend]);
-  const dismissJoinNotif = useCallback((uid: any) => setJoinRequests((p) => p.filter((r) => r.user.id !== uid)), []);
+  const customSend = useCallback((msg: Record<string, unknown>) => { if (customWsRef.current?.readyState === 1) customWsRef.current.send(JSON.stringify(msg)); }, []);
+  const sendChat = useCallback((text: string) => customSend({ type: 'chat', text }), [customSend]);
+  const approveJoin = useCallback((uid: string) => { customSend({ type: 'join:approve', userId: uid }); setJoinRequests((p) => p.filter((r) => r.user.id !== uid)); }, [customSend]);
+  const denyJoin = useCallback((uid: string) => { customSend({ type: 'join:deny', userId: uid }); setJoinRequests((p) => p.filter((r) => r.user.id !== uid)); }, [customSend]);
+  const kickUser = useCallback((uid: string) => customSend({ type: 'kick', targetUserId: uid }), [customSend]);
+  const setUserRole = useCallback((uid: string, role: string) => customSend({ type: 'role:set', targetUserId: uid, role }), [customSend]);
+  const dismissJoinNotif = useCallback((uid: string) => setJoinRequests((p) => p.filter((r) => r.user.id !== uid)), []);
 
   return {
     connected, synced, userId, userColor: userColor.current,
     isOwner, collabRole, collabRoles, roleError, clearRoleError: () => setRoleError(null), joinStatus, joinRequests, kicked, ownerDisconnected, syncError, needsUnlock,
     collaborators, chatMessages, initialState, roomUsers, chatThrottled,
-    onRemote, addListener,
+    addListener,
     sendEntityAdd, sendEntityUpdate, sendEntityDelete,
     sendLinkAdd, sendLinkUpdate, sendLinkDelete,
     sendStickerAdd, sendStickerUpdate, sendStickerDelete,
@@ -686,6 +678,6 @@ export function useCollaboration({ roomId, userName, wsUrl, collabMode = true }:
     undo, redo, canUndo, canRedo,
     sendChat, approveJoin, denyJoin, kickUser, setUserRole, dismissJoinNotif,
     lockEntity, unlockEntity, isLockedByOther,
-    sendCaseInfo: (_info?: any) => {}, remoteHistory: [] as TimelineEvent[],
+    sendCaseInfo: (_info?: unknown) => {}, remoteHistory: [] as TimelineEvent[],
   };
 }

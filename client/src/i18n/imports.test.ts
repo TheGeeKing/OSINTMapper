@@ -38,7 +38,7 @@ function sources(dossier = src, acc: string[] = []) {
 
 /** Portées de premier niveau d'un fichier : chaque composant est isolé. */
 function portees(code: string) {
-  const bornes: any[] = [];
+  const bornes: { nom: string; debut: number; finSignature: number }[] = [];
   for (const m of code.matchAll(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+(\w+)\s*\(/gm)) {
     bornes.push({ nom: m[1], debut: m.index, finSignature: m.index + m[0].length });
   }
@@ -97,7 +97,7 @@ describe('imports de traduction', () => {
     // fichier lève « tr is not defined » dès l'import - ce qui a fait tomber
     // huit fichiers de tests d'un coup - et, même déclaré, un libellé figé à
     // l'import ne suivrait jamais un changement de langue.
-    const fautes: any[] = [];
+    const fautes: string[] = [];
     for (const fichier of sources()) {
       const rel = path.relative(src, fichier).replace(/\\/g, '/');
       const code = fs.readFileSync(fichier, 'utf8');

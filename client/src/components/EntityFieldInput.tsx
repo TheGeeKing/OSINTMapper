@@ -1,3 +1,4 @@
+import type { Palette } from '../lib/theme.tsx';
 import React from 'react';
 import type { FieldDef, FieldResult, FieldValue } from '../lib/entityTypes.ts';
 import type { Translator } from '../i18n';
@@ -7,7 +8,7 @@ interface Props {
   def: FieldDef;
   value: unknown;
   result?: FieldResult;
-  t: Record<string, string>;
+  t: Palette;
   tr: Translator;
   readOnly?: boolean;
   entities?: Pick<Entity, 'id' | 'label'>[];
@@ -24,13 +25,13 @@ interface Props {
  * `result` is the field's validation result; the badge under the input is
  * informational only, in soft mode nothing is ever refused.
  */
-const BADGE: Record<string, { glyph: string; colorKey: string }> = {
+const BADGE: Record<string, { glyph: string; colorKey: keyof Palette }> = {
   valid: { glyph: '✓', colorKey: 'success' },
   invalid: { glyph: '✕', colorKey: 'danger' },
   warning: { glyph: '⚠', colorKey: 'warning' },
 };
 
-function inputStyle(t: Record<string, string>) {
+function inputStyle(t: Palette) {
   return { width: '100%', padding: '8px 10px', background: t.bg, color: t.text, border: `1px solid ${t.border}`, borderRadius: 6, fontSize: 12, outline: 'none' };
 }
 

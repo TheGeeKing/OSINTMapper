@@ -8,6 +8,7 @@ import { nomPlugin } from '../../lib/constantesTraduites.ts';
 import { errMessage } from '../../lib/errors.ts';
 import type { PluginEngine } from './engine.ts';
 import type { PluginInfo } from './types.ts';
+import type { Palette } from '../../lib/theme.tsx';
 
 // `nomPlugin` vient de lib/constantesTraduites.js : le même libellé doit
 // sortir ici, dans la barre d'outils et dans l'onglet d'entité.
@@ -21,7 +22,7 @@ const TOUTES = '__toutes';
  */
 interface Props {
   engine: PluginEngine;
-  theme: Record<string, string>;
+  theme: Palette;
   onClose: () => void;
   onPluginToggle?: () => void;
   userRole?: string;

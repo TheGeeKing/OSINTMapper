@@ -37,7 +37,7 @@ export default function AdminPage() {
   // Session par cookie : plus d'en-tête Authorization, mais `credentials`
   // devient obligatoire sur CHAQUE appel (cf. lib/api.js).
   const headers = { 'Content-Type': 'application/json' };
-  const avecSession = (opts: any = {}) => ({ credentials: 'include', headers, ...opts });
+  const avecSession = (opts: RequestInit = {}): RequestInit => ({ credentials: 'include', headers, ...opts });
 
   const fetchUsers = useCallback(async () => {
     try { const r = await fetch(API, avecSession()); setUsers(await r.json()); } catch {}
@@ -68,7 +68,7 @@ export default function AdminPage() {
   // Les réponses d'erreur du serveur n'étaient pas lues : un refus (dernier
   // administrateur, auto-rétrogradation) passait inaperçu et l'interface
   // annonçait quand même « Rôle mis à jour ».
-  const appliquer = async (url: string, opts: RequestInit | undefined, succes: string | ((d: any) => string), apres?: () => void) => {
+  const appliquer = async (url: string, opts: RequestInit | undefined, succes: string | ((d: { active?: boolean }) => string), apres?: () => void) => {
     try {
       const r = await fetch(url, opts);
       const d = await r.json().catch(() => ({}));
@@ -93,7 +93,7 @@ export default function AdminPage() {
     const u = users.find((x) => x.id === id);
     if (!confirm(tr(u?.active ? 'admin.confirm.desactiver' : 'admin.confirm.reactiver', { nom: u?.displayName || u?.username }))) return;
     await appliquer(`${API}/${id}/toggle`, avecSession({ method: 'PUT' }),
-        (      d) => tr(d.active ? 'admin.msg.reactive' : 'admin.msg.desactive'),
+        (d) => tr(d.active ? 'admin.msg.reactive' : 'admin.msg.desactive'),
       () => { fetchUsers(); fetchStats(); });
   };
 
@@ -105,13 +105,13 @@ export default function AdminPage() {
    * administrateur actif ; l'écran ne propose donc pas le bouton pour le
    * premier, et affiche le refus pour le second.
    */
-  const deleteUser = async (id: any, nom: any) => {
+  const deleteUser = async (id: string, nom: string) => {
     if (!confirm(tr('admin.confirm.supprimer', { nom }))) return;
     await appliquer(`${API}/${id}`, avecSession({ method: 'DELETE' }), tr('admin.msg.compteSupprime'),
       () => { fetchUsers(); fetchStats(); });
   };
 
-  const resetPassword = async (id: any) => {
+  const resetPassword = async (id: string) => {
     // Doit rester aligné sur MIN_PASSWORD_LENGTH (server/routes/auth.js) :
     // sinon l'écran accepte une saisie que le serveur refusera.
     if (!newPw || newPw.length < 12) { flash(tr('dashboard.creer.motDePasseCourt', { n: 12 }), true); return; }

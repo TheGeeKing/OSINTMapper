@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { validateField, checkRules, sha256, luhnValid, NORMALIZERS, VALIDATORS } from './entityValidators.ts';
+import type { FieldDef } from './entityTypes.ts';
+import { type ValidatorCtx, validateField, checkRules, sha256, luhnValid, NORMALIZERS, VALIDATORS } from './entityValidators.ts';
 
-const check = (validate: string, value: string, ctx?: {} | undefined, normalize?: undefined) => validateField({ validate, normalize }, value, ctx);
-const state = (...a: any[]) => (check as any)(...a).state;
+const check = (validate: FieldDef['validate'], value: string, ctx?: ValidatorCtx, normalize?: FieldDef['normalize']) => validateField({ validate, normalize }, value, ctx);
+const state = (...a: Parameters<typeof check>) => check(...a).state;
 const withLuhn = (body: string) => {
   for (let d = 0; d < 10; d++) if (luhnValid(body + d)) return body + d;
   throw new Error('aucun chiffre de contrôle valide');

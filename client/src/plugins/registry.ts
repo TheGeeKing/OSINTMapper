@@ -10,9 +10,10 @@
  *   3. Done - auto-discovered by Vite's import.meta.glob
  */
 import { createPluginEngine } from './core/engine.ts';
+import type { PluginManifest, PluginPanel } from './core/types.ts';
 
-const manifestModules = import.meta.glob('./**/manifest.ts', { eager: true });
-const panelModules: any = import.meta.glob('./**/Panel.tsx', { eager: true });
+const manifestModules = import.meta.glob<{ default?: PluginManifest }>('./**/manifest.ts', { eager: true });
+const panelModules = import.meta.glob<{ default?: PluginPanel }>('./**/Panel.tsx', { eager: true });
 const docsModules = import.meta.glob<string>('./**/docs.md', { eager: true, query: '?raw', import: 'default' });
 // Traductions de la documentation : `docs.en.md`, `docs.de.md`. Le glob de
 // `docs.md` ne les attrape pas - le motif est littéral, pas un préfixe.
@@ -23,7 +24,7 @@ export function initPluginEngine() {
 
   for (const [path, mod] of Object.entries(manifestModules)) {
     if (path.includes('/core/') || path.includes('/_template/')) continue;
-    const manifest = (mod as any).default;
+    const manifest = mod.default;
     if (!manifest?.id) continue;
 
     const folder = path.substring(0, path.lastIndexOf('/') + 1);

@@ -18,7 +18,7 @@ const racine = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..
 
 /** Tous les codes réellement émis par le serveur, lus dans les sources. */
 function codesDuServeur() {
-  const fichiers: any[] = [];
+  const fichiers: string[] = [];
   for (const d of ['routes', 'middleware', '.']) {
     const dossier = path.join(racine, d);
     if (!fs.existsSync(dossier)) continue;

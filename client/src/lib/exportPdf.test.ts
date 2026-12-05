@@ -2,16 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // jsPDF is replaced by a recorder: the test reads what would be printed,
 // instead of decoding a binary PDF.
-const printed: any[] = [];
-let saved: null = null;
+const printed: string[] = [];
+let saved: string | null = null;
 vi.mock('jspdf', () => ({
   jsPDF: class {
     constructor() {
       return new Proxy(this, { get: (t, p) => (p in t ? Reflect.get(t, p) : () => {}) });
     }
-    text(t: any) { (Array.isArray(t) ? t : [t]).forEach(x => printed.push(String(x))); }
-    splitTextToSize(t: any) { return [String(t)]; }
-    save(name: any) { saved = name; }
+    text(t: string | string[]) { (Array.isArray(t) ? t : [t]).forEach(x => printed.push(String(x))); }
+    splitTextToSize(t: string) { return [String(t)]; }
+    save(name: string) { saved = name; }
   },
 }));
 vi.mock('html2canvas', () => ({ default: async () => ({ toDataURL: () => '', width: 1, height: 1 }) }));

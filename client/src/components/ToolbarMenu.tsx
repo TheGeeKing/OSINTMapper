@@ -1,3 +1,4 @@
+import type { Palette } from '../lib/theme.tsx';
 import { useT } from '../i18n';
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -18,7 +19,7 @@ interface Props {
   label?: string;
   icon?: ReactNode;
   items: (MenuItem | null | false | undefined)[];
-  theme: Record<string, string>;
+  theme: Palette;
   badge?: number;
   title?: string;
   align?: 'left' | 'right';

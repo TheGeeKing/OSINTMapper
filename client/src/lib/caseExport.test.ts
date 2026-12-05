@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { fieldRows, buildCaseJson } from './caseExport.ts';
 
-const tr = (k: any) => `[${k}]`;
+const tr = (k: string) => `[${k}]`;
 const ent = (id: string, subtype: string, label: string, props = {}, metadata = {}) => ({ id, subtype, label, metadata: { props, ...metadata } });
 
 describe('fieldRows', () => {
@@ -37,16 +37,18 @@ describe('fieldRows', () => {
 describe('buildCaseJson', () => {
   const now = new Date('2026-01-02T03:04:05Z');
   const iban = { ...ent('f', 'fin_iban', 'GB82WEST12345698765432', { iban: 'GB82WEST12345698765432' }), description: '', notes: '' };
+  type Exporte = ReturnType<typeof buildCaseJson> & { redaction?: { masked: number; note?: string }; entities: { label: string; metadata: { props: Record<string, string> } }[]; stickers: unknown[] };
+  const exporte = (a?: Parameters<typeof buildCaseJson>[0]) => buildCaseJson(a) as unknown as Exporte;
   const base = { caseInfo: { title: 'Dossier' }, entities: [iban], links: [{ id: 'l' }], stickers: [{ id: 's' }], postits: [{ id: 'p' }], now };
 
   it('full mode keeps everything as it is, props included', () => {
-    const d: any = buildCaseJson(base);
+    const d = exporte(base);
     expect(d).toEqual({ version: '5.0', exportMode: 'full', caseInfo: { title: 'Dossier' }, entities: [iban], links: [{ id: 'l' }], stickers: [{ id: 's' }], postits: [{ id: 'p' }], exportedAt: '2026-01-02T03:04:05.000Z' });
     expect(d.entities[0].metadata.props.iban).toBe('GB82WEST12345698765432');
     expect(d.redaction).toBeUndefined();
   });
   it('redacted mode masks, says so, and reports how many values', () => {
-    const d: any = buildCaseJson({ ...base, redact: true, note: 'free text not scanned' });
+    const d = exporte({ ...base, redact: true, note: 'free text not scanned' });
     expect(d.exportMode).toBe('redacted');
     expect(d.redaction).toEqual({ masked: 2, note: 'free text not scanned' });
     expect(d.entities[0].metadata.props.iban).toBe('•••• 5432');
@@ -59,14 +61,14 @@ describe('buildCaseJson', () => {
     buildCaseJson({ ...base, redact: true });
     expect(JSON.stringify(base.entities)).toBe(before);
     expect(buildCaseJson().exportMode).toBe('full');
-    expect((buildCaseJson({ redact: true }) as any).redaction.masked).toBe(0);
+    expect(exporte({ redact: true }).redaction?.masked).toBe(0);
   });
 });
 
 describe('free rows in exports', () => {
   it('lists them after the schema fields under their own key', () => {
     const e = { id: 'z', subtype: 'person_male', label: 'Bob', metadata: { props: { first_name: 'Bob' }, custom_rows: [{ id: 'a', key: 'Pointure', value: '43' }, { id: 'b', key: '', value: '' }] } };
-    const rows = fieldRows(e, { tr: (k: any) => k });
+    const rows = fieldRows(e, { tr: (k: string) => k });
     expect(rows.at(-1)).toMatchObject({ label: 'Pointure', value: '43', free: true });
     expect(rows).toHaveLength(2);
   });

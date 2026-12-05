@@ -7,7 +7,7 @@ import { themes } from '../lib/theme';
  * Partagé par /case/:id et /room/:id : la seconde l'ignorait, d'où une enquête
  * chiffrée impossible à ouvrir depuis un lien de salle une fois la clé perdue.
  */
-export default function UnlockPrompt({ onUnlock, onCancel, error }: any) {
+export default function UnlockPrompt({ onUnlock, onCancel, error }: { onUnlock: (password: string) => void | Promise<void>; onCancel: () => void; error?: string | null }) {
   const tr = useT();
   const t = themes.dark;
   const [password, setPassword] = useState('');

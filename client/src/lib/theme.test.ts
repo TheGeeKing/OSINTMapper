@@ -45,7 +45,7 @@ describe('fiabilité des liens', () => {
     // `tone: "success"` et non `badgeColor: "#10b981"` : c'est ce qui permet
     // au thème de reprendre la main.
     for (const s of LINK_STRENGTHS) {
-      expect((s as any).badgeColor, `${s.id} ne doit plus porter de couleur en dur`).toBeUndefined();
+      expect((s as Record<string, unknown>).badgeColor, `${s.id} ne doit plus porter de couleur en dur`).toBeUndefined();
       expect(typeof s.tone).toBe('string');
     }
   });

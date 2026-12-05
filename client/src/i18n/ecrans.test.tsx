@@ -10,7 +10,7 @@
  * classe d'erreurs ; monter les écrans prouve qu'ils fonctionnent.
  */
 // @vitest-environment jsdom
-import React, { act } from 'react';
+import React, { act, type ComponentType, type ReactNode } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -23,12 +23,9 @@ import fr from './fr.ts';
 import en from './en.ts';
 import de from './de.ts';
 import type { PluginEngine } from '../plugins/core/engine.ts';
+import { themes } from '../lib/theme.tsx';
 
-const theme = {
-  bg: '#0d1117', surface: '#161b22', surfaceAlt: '#1c2333', border: '#2a3140', borderHi: '#3d4868',
-  text: '#e2e4ed', textSecondary: '#8b8fa8', textMuted: '#626a80', accent: '#58a6ff',
-  success: '#10b981', warning: '#f59e0b', danger: '#ef4444', shadow: '#0008', itemHover: '#222',
-};
+const theme = themes.dark;
 
 const entite = {
   id: 'e1', type: 'person', subtype: 'person_male', label: 'Thomas L.',
@@ -41,11 +38,10 @@ beforeEach(() => {
   conteneur = document.createElement('div'); document.body.appendChild(conteneur);
   racine = createRoot(conteneur);
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  (globalThis as any).fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch;
 });
 afterEach(() => { act(() => racine.unmount()); conteneur.remove(); localStorage.clear(); });
-
-async function monter(element: string | number | bigint | boolean | Iterable<React.ReactNode> | Promise<string | number | bigint | boolean | React.ReactPortal | React.ReactElement<unknown, string | React.JSXElementConstructor<any>> | Iterable<React.ReactNode> | null | undefined> | React.JSX.Element | null | undefined, langue = 'fr') {
+async function monter(element: ReactNode, langue = 'fr') {
   localStorage.setItem('om_lang', langue);
   // Racine neuve à chaque montage : le fournisseur lit la langue UNE FOIS, au
   // premier rendu. Re-rendre dans la même racine garderait la langue
@@ -63,10 +59,12 @@ async function monter(element: string | number | bigint | boolean | Iterable<Rea
  * libellés suivent la langue du fournisseur. Fabriquer les constantes hors du
  * contexte les figerait, et le test ne verrait pas la traduction opérer.
  */
-function Panneau(props: any) {
+/** Ces tests ne fournissent que les props que l'écran lit : le composant est vu sans contrat strict. */
+const PanneauBrut = EntityPanel as unknown as ComponentType<Record<string, unknown>>;
+function Panneau(props: Record<string, unknown>) {
   const cst = useConstantes();
   return (
-  <EntityPanel
+  <PanneauBrut
     open entity={entite} link={null} t={theme}
     caseId="c1" userName="moi" collab={{ connected: false, send: () => {} }}
     stickers={[]} postits={[]} setSelectedId={() => {}} selectedId="e1" selectedLinkId={null}
@@ -76,7 +74,7 @@ function Panneau(props: any) {
     links={[]} entities={[entite]} linkCount={() => 0}
     setLinkingFrom={() => {}} setHoldActive={() => {}} logAction={() => {}} genId={() => 'x'}
     CATEGORIES={cst.CATEGORIES} ALL_ITEMS={cst.ALL_ITEMS} LINK_TYPES={cst.LINK_TYPES}
-    Icons={{}} isViewer={false} normalizeAddress={(a: any) => a} getStrengthFromConfidence={() => 'confirmed'}
+    Icons={{}} isViewer={false} normalizeAddress={(a: string) => a} getStrengthFromConfidence={() => 'confirmed'}
     pluginEngine={null} {...props}
   />
   );
@@ -216,7 +214,7 @@ describe('documentation des plugins', () => {
 
   it('annonce proprement une documentation absente', async () => {
     const { default: DocViewer } = await import('../plugins/core/DocViewer.tsx');
-    await monter(<DocViewer plugin={{ id: 'x', name: 'X' }} theme={theme} />, 'en');
+    await monter(<DocViewer plugin={{}} theme={theme} />, 'en');
     expect(conteneur.textContent).toContain(en['plugins.aucuneDoc']);
   });
 });

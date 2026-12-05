@@ -4,10 +4,12 @@ import {
   entitiesOverlap, countOverlaps, resolveOverlapPositions, maxPassesOverlap,
 } from './layout.ts';
 
+type Item = { id: string; x: number; y: number };
+
 /** Applique le résultat et rend la nouvelle liste. */
-const appliquer = (items: any[], figees: string | string[]) => {
+const appliquer = (items: Item[], figees: string | Iterable<string>) => {
   const { positions } = resolveOverlapPositions(items, figees);
-  return items.map((e) => ({ ...e, ...(positions.get(e.id) as any) }));
+  return items.map((e) => ({ ...e, ...positions.get(e.id) }));
 };
 
 describe('anti-chevauchement', () => {
@@ -15,6 +17,13 @@ describe('anti-chevauchement', () => {
     // L'ancienne version poussait de `pénétration / 2`, ce qui laissait
     // 70 px de recouvrement : diviser par deux suppose que les DEUX bougent.
     const out = appliquer([{ id: 'A', x: 100, y: 100 }, { id: 'B', x: 150, y: 120 }], 'A');
+    expect(entitiesOverlap(out[0], out[1])).toBe(false);
+  });
+
+  it("accepte un Set d'ids figés, comme un tableau", () => {
+    const items = [{ id: 'A', x: 100, y: 100 }, { id: 'B', x: 150, y: 120 }];
+    const out = appliquer(items, new Set(['A']));
+    expect(out[0]).toMatchObject({ x: 100, y: 100 });
     expect(entitiesOverlap(out[0], out[1])).toBe(false);
   });
 

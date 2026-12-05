@@ -14,7 +14,7 @@ import { createPluginEngine } from './engine.ts';
  * l'utilisateur a délibérément désactivés, à chaque ouverture.
  */
 const Panel = () => null;
-const manifeste = (id: any) => ({
+const manifeste = (id: string) => ({
   id, name: id, version: '1.0.0', sdkVersion: '2.1.0',
   hooks: { 'toolbar-button': { label: id } },
 });

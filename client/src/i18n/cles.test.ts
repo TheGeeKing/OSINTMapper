@@ -18,7 +18,7 @@ import { CATEGORIES, LINK_TYPES } from '../lib/constants.tsx';
 
 const langues: Record<string, Dictionary> = { en, de };
 const frD: Dictionary = fr;
-const marqueurs = (s: any) => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+const marqueurs = (s: unknown) => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 
 describe('dictionnaires', () => {
   it('le français ne contient aucune valeur vide', () => {
@@ -43,7 +43,7 @@ describe('dictionnaires', () => {
       // Un générateur qui ré-échappe une valeur transforme « \n » en deux
       // caractères littéraux : le message s'affiche alors sur une seule ligne
       // avec un « \n » visible, et aucun test de clés ne le remarque.
-      const compte = (s: any) => (String(s).match(/\n/g) || []).length;
+      const compte = (s: unknown) => (String(s).match(/\n/g) || []).length;
       const ecarts = Object.keys(fr)
         .filter(k => k in dico && compte(frD[k]) !== compte(dico[k]))
         .map(k => `${k} : fr=${compte(frD[k])} ${code}=${compte(dico[k])}`);
@@ -68,7 +68,7 @@ describe('dictionnaires', () => {
     // Le séparateur est « # » : des identifiants d'entité se terminent par
     // `_other` (« Autre / Inconnu ») et seraient pris pour des pluriels.
     const bases = new Set(Object.keys(fr).filter(k => /#(one|other)$/.test(k)).map(k => k.replace(/#(one|other)$/, '')));
-    const manques: any[] = [];
+    const manques: string[] = [];
     for (const base of bases) {
       for (const [code, dico] of Object.entries({ fr, ...langues })) {
         for (const forme of ['one', 'other']) {
@@ -99,7 +99,7 @@ describe('familles de clés construites à l\'exécution', () => {
 
   for (const [prefixe, valeurs] of Object.entries(familles)) {
     it(`${prefixe}* est complet dans les trois langues`, () => {
-      const manques: any[] = [];
+      const manques: string[] = [];
       for (const [code, dico] of Object.entries({ fr, en, de })) {
         for (const v of valeurs) if (!(`${prefixe}${v}` in dico)) manques.push(`${code}:${prefixe}${v}`);
       }
@@ -108,7 +108,7 @@ describe('familles de clés construites à l\'exécution', () => {
   }
 
   it('les échelles OTAN ont aussi leurs descriptions', () => {
-    const manques: any[] = [];
+    const manques: string[] = [];
     for (const [code, dico] of Object.entries({ fr, en, de })) {
       for (const id of ['A', 'B', 'C', 'D', 'E', 'F']) if (!(`otan.fiab.${id}.desc` in dico)) manques.push(`${code}:otan.fiab.${id}.desc`);
       for (const id of ['1', '2', '3', '4', '5', '6']) if (!(`otan.cred.${id}.desc` in dico)) manques.push(`${code}:otan.cred.${id}.desc`);
@@ -117,7 +117,7 @@ describe('familles de clés construites à l\'exécution', () => {
   });
 
   it('chaque catégorie et sous-type du catalogue a sa traduction', () => {
-    const manques: any[] = [];
+    const manques: string[] = [];
     for (const c of CATEGORIES) {
       for (const [code, dico] of Object.entries({ fr, en, de })) {
         if (!(`entites.cat.${c.id}` in dico)) manques.push(`${code}:entites.cat.${c.id}`);
@@ -131,7 +131,7 @@ describe('familles de clés construites à l\'exécution', () => {
   });
 
   it('chaque type de lien a sa traduction', () => {
-    const manques: any[] = [];
+    const manques: string[] = [];
     for (const l of LINK_TYPES) {
       for (const [code, dico] of Object.entries({ fr, en, de })) {
         if (!(`liens.type.${l.id}` in dico)) manques.push(`${code}:liens.type.${l.id}`);

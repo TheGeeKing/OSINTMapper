@@ -108,7 +108,7 @@ function bech32Ok(str: string) {
   const pos = s.lastIndexOf('1');
   if (pos < 1 || pos + 7 > s.length || s.length > 90) return false;
   const hrp = s.slice(0, pos);
-  const data: any[] = [];
+  const data: number[] = [];
   for (const ch of s.slice(pos + 1)) {
     const v = BECH32.indexOf(ch);
     if (v < 0) return false;

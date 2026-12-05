@@ -42,7 +42,7 @@ export function renderDistanceLine(L: Leaflet, _map: LeafletMap, points: LatLng[
     L.polyline(allPts.map((p): [number, number] => [p.lat, p.lng]), { color: '#ef4444', weight: 3, dashArray: '4 6' }).addTo(layer);
 
     // Point markers
-    allPts.forEach((p, i) => {
+    allPts.forEach((p) => {
       L.circleMarker([p.lat, p.lng], {
         radius: 5, fillColor: '#ef4444', color: '#fff', weight: 2, fillOpacity: 1,
       }).addTo(layer);

@@ -2,7 +2,27 @@ import { create } from 'zustand';
 import { api } from '../lib/api';
 import { errMessage } from '../lib/errors.ts';
 
-const useAuthStore = create<any>((set, get) => ({
+/** Compte connecté, tel que renvoyé par `/api/auth/me`. */
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName?: string | null;
+  email?: string | null;
+  role: string;
+}
+
+interface AuthState {
+  user: AuthUser | null;
+  loading: boolean;
+  error: string | null;
+  checkAuth: () => Promise<void>;
+  login: (username: string, password: string) => Promise<boolean>;
+  register: (username: string, email: string, password: string, displayName: string) => Promise<boolean>;
+  logout: () => Promise<void>;
+  clearError: () => void;
+}
+
+const useAuthStore = create<AuthState>((set) => ({
   user: null,
   loading: true,
   error: null,
@@ -15,17 +35,17 @@ const useAuthStore = create<any>((set, get) => ({
    */
   checkAuth: async () => {
     try {
-      const data = await api('/api/auth/me');
+      const data = await api<{ user: AuthUser }>('/api/auth/me');
       set({ user: data.user, loading: false });
     } catch {
       set({ user: null, loading: false });
     }
   },
 
-  login: async (username: any, password: any) => {
+  login: async (username, password) => {
     set({ error: null });
     try {
-      const data = await api('/api/auth/login', {
+      const data = await api<{ user: AuthUser }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
@@ -39,10 +59,10 @@ const useAuthStore = create<any>((set, get) => ({
     }
   },
 
-  register: async (username: any, email: any, password: any, displayName: any) => {
+  register: async (username, email, password, displayName) => {
     set({ error: null });
     try {
-      const data = await api('/api/auth/register', {
+      const data = await api<{ user: AuthUser }>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({ username, email, password, displayName }),
       });
