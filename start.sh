@@ -102,7 +102,7 @@ EOF
   # sont PAS avalées - `dev-setup.sh` annonçait « compte admin prêt » quoi qu'il
   # arrive, y compris quand la création avait échoué.
   info "Compte administrateur…"
-  (cd server && bun prisma/seed.js)
+  (cd server && bun prisma/seed.ts)
 
   echo ""
   ok "Interface ${CYAN}http://localhost:5173${NC} · API ${CYAN}http://localhost:4444${NC}"
@@ -120,7 +120,7 @@ if [ ! -f server/.installed ] && ! grep -qE '^JWT_SECRET=.{32,}' server/.env 2>/
   ouvrir_navigateur "http://127.0.0.1:${SETUP_PORT}/" 2 >/dev/null 2>&1 || true
   # L'installateur imprime l'URL complète, jeton compris : c'est elle qui fait
   # foi. L'ouverture automatique ci-dessus tombe sur un refus poli sans jeton.
-  SETUP_PORT="$SETUP_PORT" bun server/setup/index.js
+  SETUP_PORT="$SETUP_PORT" bun server/setup/index.ts
   [ -f server/.installed ] || fail "Installation interrompue."
   echo ""
   ok "Installation enregistrée."
@@ -144,4 +144,4 @@ echo ""
 ouvrir_navigateur "http://127.0.0.1:${PORT}/" 2
 
 cd server
-exec bun --env-file=.env index.js
+exec bun --env-file=.env index.ts

@@ -33,8 +33,8 @@ bun run test      # 256 tests, 24 fichiers
 ```
 
 > Le script est `cd client && vitest run`. Lancer `bunx vitest` **depuis la
-> racine** ne trouve pas `client/vite.config.js`, donc pas le plugin React :
-> tout fichier important un `.jsx` échoue sur « React is not defined ». Ce n'est
+> racine** ne trouve pas `client/vite.config.ts`, donc pas le plugin React :
+> tout fichier important un `.tsx` échoue sur « React is not defined ». Ce n'est
 > pas une régression.
 
 Une correction de bug est bienvenue avec le test qui échouait avant elle. La

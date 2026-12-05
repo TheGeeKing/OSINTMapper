@@ -88,7 +88,7 @@ cd OSINTMapper
 
 cp .env.docker.example .env
 # renseigner JWT_SECRET (32 caractères minimum) :
-node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+bun -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 
 docker compose up -d --build
 ```

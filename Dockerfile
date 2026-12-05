@@ -79,4 +79,4 @@ USER bun
 EXPOSE 4444
 
 ENTRYPOINT ["/sbin/tini", "--", "/app/docker-entrypoint.sh"]
-CMD ["bun", "index.js"]
+CMD ["bun", "index.ts"]

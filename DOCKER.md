@@ -12,7 +12,7 @@ cas par le passé, sur un port sans authentification.
 ```bash
 cp .env.docker.example .env
 # renseigner JWT_SECRET :
-node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+bun -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 
 docker compose up -d --build
 docker compose logs app
@@ -153,7 +153,7 @@ Points sur lesquels le `Dockerfile` précédent échouait, à ne pas réintrodui
   le rôle du pare-feu.
 - **`.dockerignore` n'exclut que les `.md` de la racine.** Les `docs.md` des
   plugins sont importés en `?raw` par leurs manifestes et par le glob de
-  `registry.js` : les exclure casse le build du client, pas seulement sa
+  `registry.ts` : les exclure casse le build du client, pas seulement sa
   documentation. Il exclut en revanche `**/.env` - un motif sans barre oblique
   ne vaut qu'à la racine, et `COPY server/ ./server/` embarquerait sinon le
   secret JWT de la machine de développement dans l'image.

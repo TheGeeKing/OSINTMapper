@@ -21,6 +21,6 @@ echo "  → Application des migrations…"
 bunx --bun prisma migrate deploy --schema prisma/schema.prisma
 
 echo "  → Vérification du compte administrateur…"
-bun prisma/seed.js
+bun prisma/seed.ts
 
 exec "$@"

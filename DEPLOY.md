@@ -77,7 +77,7 @@ sudo chmod 640 /opt/osintmapper/server/.env
 
 Le code appartient à `root` et le service ne peut que le lire : quelqu'un qui
 obtiendrait l'exécution dans bun ne peut pas se rendre persistant en
-réécrivant `index.js` ou un bundle du client.
+réécrivant `index.ts` ou un bundle du client.
 
 `/etc/systemd/system/osintmapper.service` :
 
@@ -93,7 +93,7 @@ WorkingDirectory=/opt/osintmapper/server
 # --env-file est INDISPENSABLE : rien dans le code n'importe dotenv. Le .env
 # n'était lu que par effet de bord du client Prisma ; le jour où cela cesse,
 # toute la configuration de sécurité retombe sur ses valeurs par défaut.
-ExecStart=/usr/bin/node --env-file=.env index.js
+ExecStart=/usr/bin/bun --env-file=.env index.ts
 Restart=on-failure
 RestartSec=5
 
