@@ -40,8 +40,8 @@ const EXPECTED_MIGRATIONS = [
 
 const prisma = new PrismaClient();
 
-const bloquants: any[] = [];
-const avertissements: any[] = [];
+const bloquants: string[] = [];
+const avertissements: string[] = [];
 
 const ok = (m: string) => console.log(`  \x1b[32m✓\x1b[0m ${m}`);
 const warn = (m: string) => { console.log(`  \x1b[33m⚠\x1b[0m ${m}`); avertissements.push(m); };
@@ -50,7 +50,7 @@ const titre = (m: string) => console.log(`\n\x1b[36m─── ${m}\x1b[0m`);
 
 /** Une table existe-t-elle ? (interrogation du catalogue, sans toucher aux données) */
 async function tableExiste(nom: string) {
-  const r: any = await prisma.$queryRawUnsafe(
+  const r = await prisma.$queryRawUnsafe<unknown[]>(
     `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, nom,
   );
   return r.length > 0;

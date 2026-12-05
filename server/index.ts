@@ -186,7 +186,7 @@ app.use('/api/', (req, res, next) => {
   if (req.path.startsWith('/plugins')) return jsonPlugins(req, res, next);
   if (GROS_CORPS.some(re => re.test(req.originalUrl.split('?')[0]))) {
     // Authentifié d'abord : la route refera sa propre vérification.
-    return requireAuthMw(req, res, (err: any) => (err ? next(err) : jsonLarge(req, res, next)));
+    return requireAuthMw(req, res, (err?: unknown) => (err ? next(err) : jsonLarge(req, res, next)));
   }
   return jsonDefault(req, res, next);
 });
@@ -480,7 +480,7 @@ app.get('/api/health', requireAuthMw, (req, res) => {
 });
 
 // Public health check (no sensitive data)
-app.get('/api/ping', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/ping', (_req, res) => res.json({ status: 'ok' }));
 
 // ═══ CUSTOM WEBSOCKET (chat, approval, kick) ═══
 setupCustomWs(app);

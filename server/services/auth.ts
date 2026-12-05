@@ -1,4 +1,4 @@
-import jwt, { type JwtPayload } from 'jsonwebtoken';
+import jwt, { type JwtPayload, type SignOptions } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { config } from '../config.ts';
 
@@ -9,7 +9,7 @@ export interface TokenPayload extends JwtPayload {
 }
 
 export function signToken(payload: TokenPayload) {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: config.jwtExpiry as any });
+  return jwt.sign(payload, config.jwtSecret, { expiresIn: config.jwtExpiry as SignOptions['expiresIn'] });
 }
 
 export function verifyToken(token: string): TokenPayload | null {

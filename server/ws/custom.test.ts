@@ -90,7 +90,7 @@ describe('admission', () => {
     const adm = addUser({ role: 'ADMIN' });
     const a = await connect(adm, c.id, { color: '#12ab34' });
     expect(ws.sent.find((m) => m.type === 'user:joined')!.user.color).toBe('#12ab34');
-    expect(a.sent.find((m) => m.type === 'roster')!.users.find((u: any) => u.id === owner.id).color).toMatch(/^hsl\(/);
+    expect(a.sent.find((m) => m.type === 'roster')!.users.find((u: { id: string }) => u.id === owner.id).color).toMatch(/^hsl\(/);
   });
   it('un admin plateforme entre sans approbation', async () => {
     await connect(owner, c.id);
@@ -151,6 +151,13 @@ describe('chat', () => {
     const o = await connect(owner, c.id);
     o.emit('message', '{pas du json'); await new Promise(r => setTimeout(r, 10));
     expect(o.readyState).toBe(1);
+  });
+  it.each(['null', '42', '"texte"', 'true'])('JSON valide mais pas un objet (%s) ignoré sans fermer la socket', async (brut) => {
+    const o = await connect(owner, c.id);
+    const avant = o.sent.length;
+    o.emit('message', brut); await new Promise(r => setTimeout(r, 10));
+    expect(o.readyState).toBe(1);
+    expect(o.sent).toHaveLength(avant);
   });
 });
 

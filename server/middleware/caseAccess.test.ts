@@ -40,7 +40,7 @@ function fausseReponse() {
 }
 
 /** Exécute le middleware et rend { res, suivantAppele }. */
-function executer(middleware: RequestHandler, req: Record<string, unknown>): Promise<{ res: ReturnType<typeof fausseReponse>; suivantAppele: boolean; req: Record<string, any> }> {
+function executer(middleware: RequestHandler, req: Record<string, unknown>): Promise<{ res: ReturnType<typeof fausseReponse>; suivantAppele: boolean; req: Record<string, unknown> }> {
   return new Promise((resolve) => {
     const res = fausseReponse();
     let suivantAppele = false;

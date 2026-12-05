@@ -51,7 +51,15 @@ export const ARCHIVE_EXT = 'omcase';
  * @param {Array<{id:string, ext:string, size:number}>} p.uploads  lignes `Upload`
  * @returns {{buffer:Buffer, manifest:object}}
  */
-export function buildArchive({ caseId, meta = {}, file, uploads = [] }: any) {
+export interface ArchiveUpload { id: string; ext?: string; size?: number | null }
+export interface BuildArchiveArgs {
+  caseId?: string;
+  meta?: { title?: string | null; description?: string | null };
+  file?: { buffer: Buffer; encrypted?: boolean } | null;
+  uploads?: ArchiveUpload[];
+}
+
+export function buildArchive({ meta = {}, file, uploads = [] }: BuildArchiveArgs) {
   if (!file?.buffer) throw new Error('NO_CASE_FILE');
 
   // Une enquête chiffrée n'est pas archivable pour l'instant : son graphe est
@@ -62,9 +70,9 @@ export function buildArchive({ caseId, meta = {}, file, uploads = [] }: any) {
   // ça ; l'export `.enc` du graphe seul reste disponible.
   if (file.encrypted) throw new Error('ENCRYPTED_UNSUPPORTED');
 
-  const entrees: Record<string, any> = {};
-  const inventaire: any[] = [];
-  const manquants: any[] = [];
+  const entrees: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
+  const inventaire: { name: string; size: number | null }[] = [];
+  const manquants: string[] = [];
 
   for (const up of uploads) {
     if (!NOM_UPLOAD.test(up.id)) { manquants.push(up.id); continue; }
@@ -85,7 +93,7 @@ export function buildArchive({ caseId, meta = {}, file, uploads = [] }: any) {
     format: ARCHIVE_FORMAT,
     version: ARCHIVE_VERSION,
     exportedAt: new Date().toISOString(),
-    case: { title: (meta as any).title || '', description: (meta as any).description || '' },
+    case: { title: meta.title || '', description: meta.description || '' },
     encrypted: false,
     uploads: inventaire,
     // Vide dans le cas normal ; non vide, c'est le signe qu'il manque des
@@ -100,7 +108,7 @@ export function buildArchive({ caseId, meta = {}, file, uploads = [] }: any) {
 }
 
 /** Nom de fichier proposé au téléchargement. */
-export function archiveFilename(title: any) {
+export function archiveFilename(title: unknown) {
   // Les caractères de chemin sont neutralisés, puis les tirets bas de bordure
   // retirés : un titre entièrement ponctué donnait sinon « ___.omcase ».
   const base = String(title || '')

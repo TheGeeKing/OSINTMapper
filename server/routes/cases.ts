@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { PrismaClient } from '@prisma/client';
 import { requireAuth, requireRole } from '../middleware/auth.ts';
 import { MIN_PASSWORD_LENGTH } from './auth.ts';
+import type { CaseData } from '../types/case.ts';
 import { requireCaseAccess, requireCaseRole } from '../middleware/caseAccess.ts';
 import { createInvite, verifyInvite, consumeInvite, revokeInvite } from '../services/invite.ts';
 import { issueTicket } from '../services/wsTicket.ts';
@@ -229,7 +230,7 @@ router.post('/:id/save', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, req
     if (c.encrypted && !password) return res.status(403).json({ code: 'session_expired', error: 'Session expired. Please unlock the case again.' });
 
     // Load existing data to merge (in case only some fields are sent)
-    let existing: any = { entities: [], links: [], stickers: [], postits: [], meta: {} };
+    let existing: CaseData = { entities: [], links: [], stickers: [], postits: [], timeline: [], meta: {} };
     // Un échec de lecture (fichier corrompu, mauvaise clé) NE doit PAS retomber
     // sur un état vide : l'écriture qui suit écraserait l'enquête existante.
     if (getCaseFileInfo(caseId).exists) {
@@ -321,7 +322,7 @@ router.post('/:id/snapshots/:snapId/restore', requireCaseAccess, requireCaseRole
 // ═══ UPDATE METADATA ═══
 router.put('/:id', requireRole('ADMIN', 'ANALYST'), requireCaseAccess, requireCaseRole('OWNER', 'ANALYST'), async (req, res) => {
   const { title, description, tags, status } = req.body || {};
-  const data: any = {};
+  const data: { title?: string; description?: string; tags?: string; status?: string } = {};
   if (title !== undefined) {
     if (typeof title !== 'string' || !title.trim() || title.length > 200) {
       return res.status(400).json({ code: 'title_required', error: 'Title required' });

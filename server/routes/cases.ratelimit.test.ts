@@ -1,3 +1,4 @@
+import type { TestServer } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -12,7 +13,7 @@ const { reset } = await import('../testing/fakePrisma.ts');
 const { serve, addUser, addCase } = await import('../testing/http.ts');
 const router = (await import('./cases.ts')).default;
 
-let s: { close: any; call: any; };
+let s: TestServer;
 beforeAll(async () => { s = await serve('/api/cases', router); });
 afterAll(async () => { await s.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 beforeEach(reset);
@@ -20,8 +21,8 @@ beforeEach(reset);
 describe('limitation des tentatives de déverrouillage', () => {
   it('répond 429 après 20 essais', async () => {
     const owner = addUser(); const c = addCase(owner.id, { encrypted: true });
-    let last;
+    let last: Awaited<ReturnType<TestServer['call']>> | undefined;
     for (let i = 0; i < 25; i++) last = await s.call('POST', `/api/cases/${c.id}/unlock`, { as: owner, body: { password: 'faux' } });
-    expect(last.status).toBe(429);
+    expect(last!.status).toBe(429);
   });
 });

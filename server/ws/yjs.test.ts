@@ -22,7 +22,7 @@ import { isWriteMessage } from './yjs.ts';
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
 
-function messageSync(remplir: { (enc: any): void; (enc: any): void; (enc: any): void; (enc: any): void; (arg0: encoding.Encoder): void; }) {
+function messageSync(remplir: (enc: encoding.Encoder) => void) {
   const enc = encoding.createEncoder();
   encoding.writeVarUint(enc, MSG_SYNC);
   remplir(enc);

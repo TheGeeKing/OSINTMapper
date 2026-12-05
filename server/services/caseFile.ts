@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { encrypt, decrypt } from './crypto.ts';
+import { encrypt, decrypt, type EncryptedEnvelope } from './crypto.ts';
 import { config } from '../config.ts';
 import type { CaseData, CaseItem, SaveOptions } from '../types/case.ts';
 
@@ -122,7 +122,7 @@ export async function loadCaseFile(caseId: string, password: string | null = nul
   else if (fs.existsSync(jsonPath)) { filePath = jsonPath; isEncrypted = false; }
   else return null; // No file - case has no data yet
 
-  let parsed: any;
+  let parsed: CaseData | EncryptedEnvelope;
   try {
     parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch (e) {
@@ -135,10 +135,10 @@ export async function loadCaseFile(caseId: string, password: string | null = nul
 
   if (isEncrypted) {
     if (!password) throw new Error('PASSWORD_REQUIRED');
-    return await decrypt<CaseData>(parsed, password);
+    return await decrypt<CaseData>(parsed as EncryptedEnvelope, password);
   }
 
-  return parsed;
+  return parsed as CaseData;
 }
 
 /**
@@ -231,7 +231,7 @@ export async function importCaseFile(caseId: string, buffer: Buffer, password: s
 
   if (isEncrypted) {
     if (!password) throw new Error('PASSWORD_REQUIRED');
-    const data = await decrypt<CaseData>(parsed, password);
+    const data = await decrypt<CaseData>(parsed as EncryptedEnvelope, password);
     // Re-save with the provided password
     await saveCaseFile(caseId, data, { encrypted: true, password });
     return { data, encrypted: true };

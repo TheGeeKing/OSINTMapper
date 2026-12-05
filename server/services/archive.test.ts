@@ -7,8 +7,8 @@ const disque = new Map();
 vi.mock('fs', () => ({
   default: {
     // Séparateur POSIX ou Windows : path.join en produit un selon la plateforme.
-    existsSync: (p: any) => disque.has(String(p).split(/[\\/]/).pop()),
-    readFileSync: (p: any) => disque.get(String(p).split(/[\\/]/).pop()),
+    existsSync: (p: unknown) => disque.has(String(p).split(/[\\/]/).pop()),
+    readFileSync: (p: unknown) => disque.get(String(p).split(/[\\/]/).pop()),
   },
 }));
 
@@ -56,7 +56,7 @@ describe('contenu de l’archive', () => {
     const m = manifeste(buffer);
     expect(m.format).toBe(ARCHIVE_FORMAT);
     expect(m.case.title).toBe('Affaire X');
-    expect(m.uploads.map((u: any) => u.name).sort()).toEqual([IMG, IMG2].sort());
+    expect(m.uploads.map((u: { name: string }) => u.name).sort()).toEqual([IMG, IMG2].sort());
   });
 });
 

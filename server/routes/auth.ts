@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type CookieOptions } from 'express';
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword, comparePassword, signToken, verifyToken } from '../services/auth.ts';
@@ -21,7 +21,7 @@ const prisma = new PrismaClient();
  * s'efface que si l'attribut correspond, sinon la déconnexion laisse la
  * session valide côté navigateur.
  */
-const COOKIE_OPTS: any = {
+const COOKIE_OPTS: CookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
   // `Secure` en production, SAUF si l'instance se déclare servie en clair.
@@ -96,7 +96,7 @@ router.post('/login', async (req, res) => {
 });
 
 // POST /api/auth/register (DISABLED - admin creates accounts)
-router.post('/register', async (req, res) => {
+router.post('/register', async (_req, res) => {
   return res.status(403).json({ code: 'signup_disabled', error: 'Inscription désactivée. Contactez l\'administrateur.' });
 });
 
@@ -143,10 +143,10 @@ router.post('/logout', async (req, res) => {
   const payload = token ? verifyToken(token) : null;
   if (payload) {
     await prisma.user.updateMany({
-      where: { id: (payload as any).id, tokenVersion: (payload as any).tv ?? 0 },
+      where: { id: payload.id, tokenVersion: payload.tv ?? 0 },
       data: { tokenVersion: { increment: 1 } },
     }).catch(() => { /* la déconnexion locale doit toujours aboutir */ });
-    revokeUserTickets((payload as any).id);
+    revokeUserTickets(payload.id);
   }
   res.clearCookie('token', COOKIE_OPTS);
   res.json({ ok: true });

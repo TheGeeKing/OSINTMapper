@@ -1,10 +1,11 @@
+import type { TestServer, TestUser } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 vi.mock('@prisma/client', async () => (await import('../testing/fakePrisma.ts')).prismaMock());
 const { db, reset } = await import('../testing/fakePrisma.ts');
 const { serve, addUser, addCase, grant } = await import('../testing/http.ts');
 const router = (await import('./users.ts')).default;
 
-let s: { close: any; call: any; }, admin: { tokenVersion: any; id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; createdAt?: Date; };
+let s: TestServer, admin: TestUser;
 beforeAll(async () => { s = await serve('/api/users', router); });
 afterAll(() => s.close());
 beforeEach(() => { reset(); admin = addUser({ username: 'admin', role: 'ADMIN' }); });
@@ -72,7 +73,8 @@ describe('garde-fous administrateur', () => {
   });
   it('le compte protégé est intouchable', async () => {
     const p = addUser({ role: 'ADMIN', protected: true });
-    for (const [m, u, b] of [['PUT', `/${p.id}/role`, { role: 'VIEWER' }], ['PUT', `/${p.id}/toggle`], ['DELETE', `/${p.id}`]]) {
+    const appels: [string, string, { role: string }?][] = [['PUT', `/${p.id}/role`, { role: 'VIEWER' }], ['PUT', `/${p.id}/toggle`], ['DELETE', `/${p.id}`]];
+    for (const [m, u, b] of appels) {
       const r = await s.call(m, '/api/users' + u, { as: admin, body: b });
       expect(r.status).toBe(409); expect(r.body.code).toBe('protected_account');
     }

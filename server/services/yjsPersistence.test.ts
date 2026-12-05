@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const Y = require('yjs');
+const Y: typeof import('yjs') = require('yjs');
+
+/** Document dont `ensureSeeded` a posé l'état de persistance. */
+type DocSemé = import('yjs').Doc & { _om: NonNullable<import('./yjsPersistence.ts').OmDoc['_om']> };
 
 interface EtatTest {
   cas: { id: string; title: string; description: string; encrypted: boolean; status: string } | null;
@@ -96,12 +99,12 @@ describe('yjsPersistence', () => {
   });
 
   describe('perte de la clé de session (enquête chiffrée)', () => {
-    const ajouter = (doc: { getMap: (arg0: string) => { (): any; new(): any; set: { (arg0: any, arg1: any): void; new(): any; }; }; }, id: string) => { const m = new Y.Map(); m.set('id', id); doc.getMap('entities').set(id, m); };
-    const ouvrirChiffree = async () => {
+    const ajouter = (doc: import('yjs').Doc, id: string) => { const m = new Y.Map(); m.set('id', id); doc.getMap('entities').set(id, m); };
+    const ouvrirChiffree = async (): Promise<DocSemé> => {
       etat.cas!.encrypted = true; etat.cle = 'mdp';
       const doc = new Y.Doc();
       await ensureSeeded(doc, 'c1', 'u1');
-      return doc;
+      return doc as DocSemé;
     };
 
     it('écrit quand même après expiration de la clé, grâce au mot de passe de la salle', async () => {
@@ -137,7 +140,7 @@ describe('yjsPersistence', () => {
       expect(etat.ecrits[0].data.entities.map((e) => e.id)).toContain('e9');
       expect(doc.getMap('_session').get('needsUnlock')).toBeUndefined();
       expect(hasUnsaved(doc)).toBe(false);
-      clearTimeout(doc._om.timer);
+      clearTimeout(doc._om.timer ?? undefined);
     });
 
     it('whenClean est appelé une fois le document écrit', async () => {
@@ -149,7 +152,7 @@ describe('yjsPersistence', () => {
       whenClean(doc, () => { appele++; });
       await provideKey(doc, 'u1', 'x');
       expect(appele).toBe(1);
-      clearTimeout(doc._om.timer);
+      clearTimeout(doc._om.timer ?? undefined);
     });
 
     it('le marqueur needsUnlock ne déclenche pas lui-même une écriture', async () => {
@@ -158,13 +161,13 @@ describe('yjsPersistence', () => {
       ajouter(doc, 'e9');
       await flush(doc, 'c1');
       etat.ecrits.length = 0;
-      doc._om.dirty = false; clearTimeout(doc._om.timer); doc._om.timer = null;
+      doc._om.dirty = false; clearTimeout(doc._om.timer ?? undefined); doc._om.timer = null;
       doc.transact(() => doc.getMap('_session').set('x', 1), 'persist');
       expect(doc._om.dirty).toBe(false);
     });
 
     it('le mot de passe n est jamais mis en cache pour une enquête en clair', async () => {
-      const doc = new Y.Doc();
+      const doc = new Y.Doc() as DocSemé;
       await ensureSeeded(doc, 'c1', 'u1');
       expect(doc._om.password).toBeNull();
     });

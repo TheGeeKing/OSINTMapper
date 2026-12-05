@@ -30,7 +30,7 @@ async function main() {
     (await prisma.case.findMany({ where: { status: { not: 'DELETED' } }, select: { id: true } })).map(c => c.id)
   );
 
-  const doomed: any[] = [];
+  const doomed: [string, string][] = [];
   for (const f of fs.existsSync(CASES_DIR) ? fs.readdirSync(CASES_DIR) : []) {
     const m = f.match(/^(.+?)\.(json|enc)(\.bak|\.tmp)?$/);
     if (!m) continue;

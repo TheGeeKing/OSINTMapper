@@ -1,3 +1,4 @@
+import type { TestCase, TestServer, TestUser } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -16,7 +17,7 @@ vi.mock('../ws/yjs.ts', () => ({
 }));
 // Le limiteur a son propre fichier de test (cases.ratelimit.test.js) : partagé, il
 // épuiserait le quota de l'IP de test pour tous les autres.
-vi.mock('express-rate-limit', () => ({ default: () => (req: any, res: any, next: () => any) => next() }));
+vi.mock('express-rate-limit', () => ({ default: () => (_req: unknown, _res: unknown, next: () => void) => next() }));
 vi.mock('../ws/custom.ts', () => ({ expulserDeLaSalle: () => 0 }));
 
 const { db, reset } = await import('../testing/fakePrisma.ts');
@@ -25,7 +26,7 @@ const { setSessionKey, getSessionKey, clearSessionKeys } = await import('../serv
 const cf = await import('../services/caseFile.ts');
 const router = (await import('./cases.ts')).default;
 
-let s: { close: any; call: any; }, owner: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, analyst: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, viewer: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, c: { id: any; encrypted: any; title: any; status?: string; tags?: string; settings?: null; description?: null; createdAt?: Date; };
+let s: TestServer, owner: TestUser, analyst: TestUser, viewer: TestUser, c: TestCase;
 const PW = 'mot-de-passe-enquete';
 beforeAll(async () => { s = await serve('/api/cases', router); });
 afterAll(async () => { await s.close(); fs.rmSync(tmp, { recursive: true, force: true }); });

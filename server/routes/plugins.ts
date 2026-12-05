@@ -174,7 +174,7 @@ router.put('/:id/preference', async (req, res) => {
 
     const enabled = req.body?.enabled;
     const settings = req.body?.settings;
-    const data: any = {};
+    const data: { enabled?: boolean; settings?: string } = {};
     if (typeof enabled === 'boolean') data.enabled = enabled;
     if (settings && typeof settings === 'object') data.settings = JSON.stringify(settings);
 

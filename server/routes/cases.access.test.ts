@@ -1,3 +1,4 @@
+import type { TestCase, TestServer, TestUser } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 vi.mock('@prisma/client', async () => (await import('../testing/fakePrisma.ts')).prismaMock());
 vi.mock('../ws/yjs.ts', () => ({ closeYjsRoom: () => 0, reconnectYjsUser: () => 0, resumeRoom: async () => true }));
@@ -8,7 +9,7 @@ const { serve, addUser, addCase, grant } = await import('../testing/http.ts');
 const { setSessionKey, getSessionKey, clearSessionKeys } = await import('../services/sessionKeys.ts');
 const router = (await import('./cases.ts')).default;
 
-let s: { close: any; call: any; }, owner: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, analyst: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, viewer: { id: any; username?: string; displayName?: string; passwordHash?: string; role?: string; active?: boolean; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, outsider: { id: any; active: any; username?: string; displayName?: string; passwordHash?: string; role?: string; protected?: boolean; tokenVersion?: number; createdAt?: Date; }, c: { id: any; status: any; encrypted: any; title?: string; tags?: string; settings?: null; description?: null; createdAt?: Date; };
+let s: TestServer, owner: TestUser, analyst: TestUser, viewer: TestUser, outsider: TestUser, c: TestCase;
 beforeAll(async () => { s = await serve('/api/cases', router); });
 afterAll(() => s.close());
 beforeEach(() => {
@@ -37,7 +38,7 @@ describe('accès aux enquêtes', () => {
   it('la liste ne montre que les enquêtes accessibles', async () => {
     addCase(addUser().id, { title: 'autre' });
     const r = await s.call('GET', '/api/cases', { as: analyst });
-    expect(r.body.map((x: any) => x.id)).toEqual([c.id]);
+    expect(r.body.map((x: { id: string }) => x.id)).toEqual([c.id]);
   });
   it('un admin voit tout, hors supprimées', async () => {
     addCase(null, { status: 'DELETED' }); addCase(null);

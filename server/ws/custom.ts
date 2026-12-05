@@ -105,6 +105,13 @@ function admettre(room: Room, ws: WebSocket, { user, collabRole, isOwner, isAdmi
 const COULEUR_RE = /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|hsl\(\s*\d{1,3}(\.\d+)?\s*,\s*\d{1,3}(\.\d+)?%\s*,\s*\d{1,3}(\.\d+)?%\s*\))$/;
 const couleurValide = (c: string) => typeof c === 'string' && COULEUR_RE.test(c);
 
+/** Message JSON envoyé par un client ; chaque champ est validé avant usage. */
+interface ClientMessage {
+  type?: string; caseId?: string; roomId?: string; token?: string; color?: string;
+  userId?: string; role?: string; targetUserId?: string; text?: string;
+  [key: string]: unknown;
+}
+
 export function expulserDeLaSalle(caseId: string, userId: string, raison = 'access_revoked') {
   const room = rooms.get(caseId);
   if (!room) return 0;
@@ -134,8 +141,10 @@ export function setupCustomWs(app: Application) {
     // type inattendu, erreur Prisma) serait un `unhandledRejection` qui termine
     // le process. On l'isole donc par message.
     const onMessage = async (raw: string) => {
-      let msg: any;
+      let msg: ClientMessage;
       try { msg = JSON.parse(raw); } catch { return; }
+      // `null`, un nombre ou une chaîne sont du JSON valide mais pas un message.
+      if (!msg || typeof msg !== 'object') return;
 
       // ═══ JOIN ═══
       if (msg.type === 'join') {
@@ -163,7 +172,7 @@ export function setupCustomWs(app: Application) {
         const claim = typeof ticket === 'string' ? consumeTicket(ticket, roomId) : null;
         if (claim) authUser = await getUserById(claim.userId);
         if (!authUser && req.cookies?.token) authUser = await verifyWsToken(req.cookies.token);
-        if (!authUser && msg.token) authUser = await verifyWsToken(msg.token);
+        if (!authUser && typeof msg.token === 'string' && msg.token) authUser = await verifyWsToken(msg.token);
         if (!authUser) return ws.send(JSON.stringify({ type: 'join:denied', reason: 'invalid_token' }));
 
         // L'accès à l'enquête est obligatoire : sans lui, un utilisateur
@@ -181,7 +190,7 @@ export function setupCustomWs(app: Application) {
         }
 
         caseId = roomId;
-        user = { id: authUser.id, name: authUser.displayName || authUser.username, role: authUser.role, color: couleurValide(msg.color) ? msg.color : `hsl(${Math.random() * 360}, 70%, 60%)` };
+        user = { id: authUser.id, name: authUser.displayName || authUser.username, role: authUser.role, color: typeof msg.color === 'string' && couleurValide(msg.color) ? msg.color : `hsl(${Math.random() * 360}, 70%, 60%)` };
         const room = getRoom(caseId);
 
         // Le propriétaire vient de la base, jamais de l'ordre d'arrivée.

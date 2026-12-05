@@ -1,3 +1,4 @@
+import type { TestServer, TestUser } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 vi.mock('@prisma/client', async () => (await import('../testing/fakePrisma.ts')).prismaMock());
 const { db, reset } = await import('../testing/fakePrisma.ts');
@@ -5,13 +6,13 @@ const { serve, addUser } = await import('../testing/http.ts');
 const { hashPassword } = await import('../services/auth.ts');
 const router = (await import('./auth.ts')).default;
 
-let s: { close: any; call: any; }, u: { active: any; id?: string; username?: string; displayName?: string; passwordHash?: string; role?: string; protected?: boolean; tokenVersion?: number; createdAt?: Date; };
+let s: TestServer, u: TestUser;
 const PW = 'correct-horse-battery';
 beforeAll(async () => { s = await serve('/api/auth', router); });
 afterAll(() => s.close());
 beforeEach(async () => { reset(); u = addUser({ username: 'alice', passwordHash: await hashPassword(PW) }); });
 
-const cookieOf = (r: { headers: { get: (arg0: string) => any; }; }) => (r.headers.get('set-cookie') || '');
+const cookieOf = (r: { headers: Headers }) => (r.headers.get('set-cookie') || '');
 
 describe('POST /login', () => {
   it('connecte et pose un cookie httpOnly, sans jeton dans le corps', async () => {

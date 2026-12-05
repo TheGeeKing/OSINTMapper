@@ -86,7 +86,7 @@ export function validerComptes(admin: CompteDemande, autres: CompteDemande[] = [
   return erreur ? { ok: false, erreur } : { ok: true };
 }
 
-function ecrireEnv({ dossierDonnees, cheminBase, port, secret, origine }: any) {
+function ecrireEnv({ dossierDonnees, cheminBase, port, secret, origine }: { dossierDonnees: string; cheminBase: string; port: number | string; secret: string; origine?: string }) {
   // Chaque valeur est interpolée telle quelle dans le .env : un retour à la
   // ligne (ou un guillemet dans DATABASE_URL) y injecterait une variable de son
   // choix, par exemple un second JWT_SECRET connu de l'attaquant.
@@ -169,7 +169,7 @@ export function creerApplication(jeton: string) {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
-  app.use((req, res, next) => {
+  app.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -191,11 +191,11 @@ export function creerApplication(jeton: string) {
     next();
   };
 
-  app.get('/', exigeJeton, (req, res) => {
+  app.get('/', exigeJeton, (_req, res) => {
     res.type('html').send(fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'));
   });
 
-  app.get('/api/defauts', exigeJeton, (req, res) => {
+  app.get('/api/defauts', exigeJeton, (_req, res) => {
     res.json({
       suggestions: suggestions(),
       port: 4444,

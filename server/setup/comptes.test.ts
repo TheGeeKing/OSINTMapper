@@ -9,6 +9,7 @@
  * ensuite depuis l'écran d'administration.
  */
 import { describe, it, expect } from 'vitest';
+import type { CompteDemande } from './index.ts';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -63,13 +64,13 @@ describe('validerComptes', () => {
   it('chaque refus porte un code stable et ses paramètres', () => {
     // La page d'installation compose son message à partir du code : sans lui,
     // elle n'aurait que du français à afficher, quelle que soit la langue.
-    const cas = [
+    const cas: [CompteDemande, CompteDemande[], string][] = [
       [{ username: 'a b', password: 'motdepasse12x' }, [], 'identifiant_invalide'],
       [bon, [{ username: 'PATRON', password: 'motdepasse12x' }], 'identifiant_double'],
       [{ username: 'patron', password: 'court' }, [], 'mot_de_passe_court'],
       [bon, [{ username: 'analyste1', password: 'motdepasse12x', role: 'ROI' }], 'role_inconnu'],
     ];
-    for (const [admin, autres, code] of cas as any[]) {
+    for (const [admin, autres, code] of cas) {
       const r = validerComptes(admin, autres);
       expect(r.ok).toBe(false);
       expect(r.erreur!.code).toBe(code);

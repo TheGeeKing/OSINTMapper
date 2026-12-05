@@ -41,18 +41,18 @@ function safeId(id: string) {
   return id;
 }
 
-function caseDir(caseId: any) {
+function caseDir(caseId: string) {
   const dir = path.join(SNAP_DIR, safeId(caseId));
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
-function snapPath(caseId: any, snapId: string, ext: string) {
+function snapPath(caseId: string, snapId: string, ext: string) {
   return path.join(caseDir(caseId), `${safeId(snapId)}.${ext === 'enc' ? 'enc' : 'json'}`);
 }
 
 /** Chemin du fichier d'enquête courant, ou null s'il n'existe pas encore. */
-function currentCaseFile(caseId: any) {
+function currentCaseFile(caseId: string) {
   safeId(caseId);
   const enc = path.join(CASES_DIR, `${caseId}.enc`);
   if (fs.existsSync(enc)) return { file: enc, ext: 'enc' };

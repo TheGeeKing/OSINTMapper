@@ -30,10 +30,12 @@ export const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
  * @param {boolean} [o.dryRun]
  * @returns {{ removed: string[], bytes: number }}
  */
-export function sweepOrphanFiles({ dir, known, graceMs = GRACE_MS, now = Date.now(), dryRun = false }: any) {
-  const removed: any[] = [];
+export interface SweepArgs { dir: string; known: Set<string>; graceMs?: number; now?: number; dryRun?: boolean }
+
+export function sweepOrphanFiles({ dir, known, graceMs = GRACE_MS, now = Date.now(), dryRun = false }: SweepArgs) {
+  const removed: string[] = [];
   let bytes = 0;
-  let names;
+  let names: string[];
   try { names = fs.readdirSync(dir); } catch { return { removed, bytes }; }
   for (const name of names) {
     if (!UPLOAD_ID_RE.test(name) || known.has(name)) continue;

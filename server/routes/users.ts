@@ -64,7 +64,7 @@ async function refuseSiProtege(cibleId: string, action: string) {
 }
 
 // GET /api/users
-router.get('/', async (req, res) => {
+router.get('/', async (_req, res) => {
   const users = await prisma.user.findMany({
     select: { id: true, username: true, displayName: true, email: true, role: true, active: true, protected: true, createdAt: true, lastLogin: true },
     orderBy: { createdAt: 'asc' },
@@ -180,7 +180,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 // GET /api/users/stats - global platform stats
-router.get('/stats', async (req, res) => {
+router.get('/stats', async (_req, res) => {
   try {
     const [userCount, activeUsers, caseCount, auditCount] = await Promise.all([
       prisma.user.count(),

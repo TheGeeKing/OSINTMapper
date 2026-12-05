@@ -1,3 +1,4 @@
+import type { TestServer, TestUser } from '../testing/http.ts';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
@@ -11,7 +12,7 @@ const { db, reset } = await import('../testing/fakePrisma.ts');
 const { serve, addUser } = await import('../testing/http.ts');
 const router = (await import('./plugins.ts')).default;
 
-let s: { call: any; close: any; }, admin: { id: string; username: string; displayName: string; passwordHash: string; role: string; active: boolean; protected: boolean; tokenVersion: number; createdAt: Date; }, user: { id: string; username: string; displayName: string; passwordHash: string; role: string; active: boolean; protected: boolean; tokenVersion: number; createdAt: Date; };
+let s: TestServer, admin: TestUser, user: TestUser;
 const manifest = (o = {}) => ({ id: 'mon-plugin', name: 'Mon plugin', version: '1.2.3', sdkVersion: '2.0.0', ...o });
 const install = (body: { code: string; } | { manifest: string; code: string; } | { manifest: { id: string; name: string; version: string; sdkVersion: string; }; } | { manifest: { id: string; name: string; version: string; sdkVersion: string; }; code: string; }, as = admin) => s.call('POST', '/api/plugins', { as, body });
 beforeAll(async () => { s = await serve('/api/plugins', router); });
@@ -70,7 +71,7 @@ describe('liste, bundle, approbation', () => {
     await s.call('PUT', '/api/plugins/cache/approved', { as: admin, body: { approved: false } });
   });
   it('un utilisateur ne voit que les plugins approuvés', async () => {
-    expect((await s.call('GET', '/api/plugins', { as: user })).body.map((p: any) => p.id)).toEqual(['mon-plugin']);
+    expect((await s.call('GET', '/api/plugins', { as: user })).body.map((p: { id: string }) => p.id)).toEqual(['mon-plugin']);
     expect((await s.call('GET', '/api/plugins', { as: admin })).body).toHaveLength(2);
   });
   it('un plugin suspendu est introuvable pour un utilisateur, servi à un admin', async () => {
