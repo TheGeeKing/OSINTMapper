@@ -9,23 +9,36 @@
   ],
   "scripts": {
     "dev": "concurrently \"bun run dev:server\" \"bun run dev:client\"",
-    "dev:server": "cd server && bun --watch index.js",
+    "dev:server": "cd server && bun --watch index.ts",
     "dev:client": "cd client && bunx vite --host",
     "db:migrate": "cd server && bunx prisma migrate dev",
     "db:seed": "cd server && bunx prisma db seed",
     "db:studio": "cd server && bunx prisma studio",
     "build": "cd client && bun run build",
-    "start": "cd server && bun index.js",
+    "start": "cd server && bun index.ts",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f app",
     "test": "cd client && vitest run",
-    "test:watch": "cd client && vitest"
+    "test:watch": "cd client && vitest",
+    "typecheck": "tsc --noEmit"
   },
   "overrides": {
     "effect": "^3.22.1"
   },
   "devDependencies": {
-    "concurrently": "^9.0.0"
+    "@types/bcryptjs": "2",
+    "@types/cookie-parser": "1",
+    "@types/cors": "^2.8.19",
+    "@types/express": "4",
+    "@types/express-ws": "^3.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^9.0.0",
+    "typescript": "^7.0.2"
   }
 }

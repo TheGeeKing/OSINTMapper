@@ -5,12 +5,12 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "start": "bun index.js",
-    "dev": "bun --watch index.js"
+    "start": "bun index.ts",
+    "dev": "bun --watch index.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",
-    "seed": "bun prisma/seed.js"
+    "seed": "bun prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.3.0",
